@@ -4,7 +4,7 @@
  * body-controlled games (Bubble Pop and the games that follow it).
  *
  * Opens the front, back or back ultra-wide camera, runs the self-hosted
- * MediaPipe Pose Landmarker (up to 4 people) on every new video frame, keeps a
+ * MediaPipe Pose Landmarker (up to 6 people) on every new video frame, keeps a
  * stable player slot and colour per person, smooths the landmarks and maps them
  * to canvas pixels (cover fit, mirrored for the front camera). All inference
  * runs on the device; no frames are stored or sent anywhere.
@@ -15,7 +15,9 @@
  * - `BodyTrack.COLORS`: flat player colours, one per slot.
  * - `BodyTrack.LM`: MediaPipe landmark indices by name.
  * - `BodyTrack.limbPoints(player)`: hand, foot and head contact points.
- * - `BodyTrack.drawSkeleton(ctx, player, scale)`: flat-style avatar drawing.
+ * - `BodyTrack.drawSkeleton(ctx, player, alpha)`: flat stick-figure avatar.
+ * - `BodyTrack.drawBlob(ctx, player, alpha)`: flat blob character with
+ *   floating blob hands and feet.
  * - Demo mode (`demo: true`): two synthetic dancers plus the mouse as a hand,
  *   for testing on a computer without a camera.
  */
@@ -30,7 +32,9 @@
     { hex: "#FF5A5F", name: "Vermelho" },
     { hex: "#1FB5FF", name: "Azul" },
     { hex: "#FFC233", name: "Amarelo" },
-    { hex: "#7C5CFF", name: "Roxo" }
+    { hex: "#7C5CFF", name: "Roxo" },
+    { hex: "#2BC48A", name: "Verde" },
+    { hex: "#FF8A3D", name: "Laranja" }
   ];
 
   /** MediaPipe Pose landmark indices used by the games. */
@@ -214,14 +218,141 @@
   }
 
   /**
+   * Returns a colour darkened (amount < 0) or lightened (amount > 0).
+   *
+   * @param {string} hex Colour "#RRGGBB".
+   * @param {number} amount -1..1.
+   * @returns {string} Adjusted colour "rgb(r,g,b)".
+   */
+  function shade(hex, amount) {
+    var n = parseInt(hex.slice(1), 16);
+    var c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(function (v) {
+      return Math.round(amount < 0 ? v * (1 + amount) : v + (255 - v) * amount);
+    });
+    return "rgb(" + c.join(",") + ")";
+  }
+
+  /**
+   * Fills a wobbly blob path (an ellipse whose edge ripples over time).
+   *
+   * @param {CanvasRenderingContext2D} ctx Context.
+   * @param {number} x Centre x [px].
+   * @param {number} y Centre y [px].
+   * @param {number} rx Horizontal radius [px].
+   * @param {number} ry Vertical radius [px].
+   * @param {number} t Time [s].
+   * @param {number} seed Phase offset so blobs ripple differently.
+   */
+  function blobPath(ctx, x, y, rx, ry, t, seed) {
+    ctx.beginPath();
+    for (var i = 0; i <= 40; i++) {
+      var a = (i / 40) * Math.PI * 2;
+      var k = 1 + 0.035 * Math.sin(3 * a + t * 3 + seed) + 0.025 * Math.sin(5 * a - t * 2.3 + seed * 2);
+      var px = x + Math.cos(a) * rx * k, py = y + Math.sin(a) * ry * k;
+      if (i === 0) { ctx.moveTo(px, py); } else { ctx.lineTo(px, py); }
+    }
+    ctx.closePath();
+  }
+
+  /**
+   * Draws a player as a flat blob character: one round wobbly body with a
+   * face (head to hips) and floating blob hands and feet, no limbs.
+   *
+   * @param {CanvasRenderingContext2D} ctx Target context (canvas px).
+   * @param {Object} player Tracked player.
+   * @param {number} alpha Opacity 0..1.
+   * @example
+   *   tracker.players.forEach(function (p) { BodyTrack.drawBlob(ctx, p, 1); });
+   */
+  function drawBlob(ctx, player, alpha) {
+    var kp = player.kp;
+    var size = player.size;
+    var t = performance.now() / 1000;
+    var seed = player.slot * 1.7;
+    var head = meanPoint(kp, [0]);
+    var sh = meanPoint(kp, [11, 12]);
+    var hp = meanPoint(kp, [23, 24]);
+    var top = head ? head.y - size * 0.55 : (sh ? sh.y - size * 0.9 : null);
+    var bottom = hp ? hp.y : (sh ? sh.y + size * 1.6 : null);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    var limbs = limbPoints(player);
+    var dark = shade(player.color, -0.18);
+    for (var i = 0; i < limbs.length; i++) {
+      var l = limbs[i];
+      if (l.kind === "head") { continue; }
+      ctx.fillStyle = dark;
+      if (l.kind === "foot") {
+        blobPath(ctx, l.x, l.y, l.r * 1.05, l.r * 0.7, t, seed + i);
+      } else {
+        blobPath(ctx, l.x, l.y, l.r, l.r, t, seed + i);
+      }
+      ctx.fill();
+      ctx.lineWidth = Math.max(3, size * 0.05);
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.beginPath();
+      ctx.arc(l.x - l.r * 0.35, l.y - l.r * 0.35, l.r * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (top !== null && bottom !== null && bottom > top) {
+      var cx = head && hp ? (head.x + hp.x) / 2 : (sh || head || hp).x;
+      var cy = (top + bottom) / 2;
+      var ry = Math.max(size * 0.7, (bottom - top) / 2);
+      var rx = Math.max(size * 0.75, Math.min(ry * 0.95, size * 0.95));
+      ctx.fillStyle = player.color;
+      blobPath(ctx, cx, cy, rx, ry, t, seed);
+      ctx.fill();
+      ctx.lineWidth = Math.max(4, size * 0.06);
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.stroke();
+      ctx.fillStyle = shade(player.color, 0.3);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + ry * 0.35, rx * 0.55, ry * 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      var ey = head ? head.y : cy - ry * 0.45;
+      var ex = head ? head.x : cx;
+      var eyeR = size * 0.17;
+      var blink = (Math.sin(t * 0.9 + seed) > 0.985) ? 0.15 : 1;
+      for (var e = -1; e <= 1; e += 2) {
+        ctx.fillStyle = "#FFFFFF";
+        ctx.beginPath();
+        ctx.ellipse(ex + e * size * 0.24, ey, eyeR, eyeR * 1.15 * blink, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#2B2D42";
+        ctx.beginPath();
+        ctx.arc(ex + e * size * 0.24 + eyeR * 0.15, ey + eyeR * 0.15 * blink, eyeR * 0.5 * blink, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "rgba(255,111,181,0.55)";
+      ctx.beginPath();
+      ctx.arc(ex - size * 0.42, ey + size * 0.26, size * 0.1, 0, Math.PI * 2);
+      ctx.arc(ex + size * 0.42, ey + size * 0.26, size * 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#2B2D42";
+      ctx.lineWidth = Math.max(3, size * 0.06);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(ex, ey + size * 0.22, size * 0.16, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /**
    * Creates a body tracker bound to a canvas.
    *
    * @param {Object} options Tracker options.
    * @param {HTMLCanvasElement} options.canvas Canvas whose CSS size defines the
    *   coordinate space of the landmarks [px].
    * @param {string} [options.camera="back"] "front", "back" or "wide".
-   * @param {number} [options.maxPlayers=4] Maximum tracked people (1..4).
-   * @param {boolean} [options.demo=false] Synthetic dancers instead of a camera.
+   * @param {number} [options.maxPlayers=6] Maximum tracked people (1..6).
+   * @param {number} [options.bodyScale=1] Avatar size factor: each body is
+   *   shrunk about its torso centre while its position still spans the whole
+   *   screen, so players look smaller and must move to reach the edges.
+   * @param {number} [options.demo=0] Number of synthetic dancers instead of a
+   *   camera (0 = real camera).
    * @param {function(string, string)} [options.onStatus] Called with
    *   (state, message); state is "loading", "ready" or "error".
    * @returns {Object} Tracker.
@@ -232,7 +363,9 @@
    */
   function create(options) {
     var canvas = options.canvas;
-    var maxPlayers = Math.max(1, Math.min(4, options.maxPlayers || 4));
+    var maxPlayers = Math.max(1, Math.min(COLORS.length, options.maxPlayers || COLORS.length));
+    var bodyScale = options.bodyScale || 1;
+    var demoCount = Math.max(0, Math.min(COLORS.length, options.demo | 0));
     var onStatus = options.onStatus || function () {};
     var video = document.createElement("video");
     video.setAttribute("playsinline", "");
@@ -245,7 +378,7 @@
       cameraMode: options.camera || "back",
       hasUltraWide: false,
       status: "loading",
-      demo: !!options.demo,
+      demo: demoCount > 0,
       video: video,
       start: start,
       setCamera: setCamera,
@@ -430,13 +563,29 @@
           var x = m.ox + l.x * m.vw * m.sx;
           kp.push({ x: m.mirror ? cw - x : x, y: m.oy + l.y * m.vh * m.sx, v: l.visibility == null ? 1 : l.visibility });
         }
-        out.push(kp);
+        out.push(shrink(kp));
       }
       return out;
     }
 
     /**
-     * Builds two synthetic dancing poses (and a mouse-hand pose) for demo mode.
+     * Shrinks a pose about its torso centre by `bodyScale`.
+     *
+     * @param {Array<{x:number,y:number,v:number}>} kp Pose in canvas px.
+     * @returns {Array<{x:number,y:number,v:number}>} The same array, scaled.
+     */
+    function shrink(kp) {
+      var c = torsoCentre(kp);
+      if (!c || bodyScale === 1) { return kp; }
+      for (var i = 0; i < kp.length; i++) {
+        kp[i].x = c.x + (kp[i].x - c.x) * bodyScale;
+        kp[i].y = c.y + (kp[i].y - c.y) * bodyScale;
+      }
+      return kp;
+    }
+
+    /**
+     * Builds synthetic dancing poses (and a mouse-hand pose) for demo mode.
      *
      * @param {number} now Time [ms].
      * @returns {Array<Array<{x:number,y:number,v:number}>>} Poses in canvas px.
@@ -445,9 +594,9 @@
       var cw = canvas.clientWidth, ch = canvas.clientHeight;
       var poses = [];
       var t = now / 1000;
-      var count = mouse ? 1 : 2;
+      var count = mouse ? 1 : demoCount;
       for (var d = 0; d < count; d++) {
-        var cx = cw * (0.33 + 0.34 * d) + Math.sin(t * 0.7 + d) * cw * 0.08;
+        var cx = cw * ((d + 0.5) / count) + Math.sin(t * 0.7 + d) * cw * 0.35 / count;
         var s = ch * 0.11;
         var kp = [];
         for (var i = 0; i < NUM_LANDMARKS; i++) { kp.push({ x: cx, y: ch * 0.5, v: 1 }); }
@@ -469,7 +618,7 @@
         set(17, lw.x, lw.y); set(18, rw.x, rw.y);
         set(19, lw.x, lw.y); set(20, rw.x, rw.y);
         set(21, lw.x, lw.y); set(22, rw.x, rw.y);
-        poses.push(kp);
+        poses.push(mouse ? kp : shrink(kp));
       }
       return poses;
     }
@@ -525,7 +674,7 @@
         best.centre = torsoCentre(best.kp) || c;
         var sh = best.kp[11], sr = best.kp[12];
         var width = Math.hypot(sh.x - sr.x, sh.y - sr.y);
-        best.size = Math.max(40, Math.min(canvas.clientHeight * 0.3, width || canvas.clientHeight * 0.12));
+        best.size = Math.max(24, Math.min(canvas.clientHeight * 0.3, width || canvas.clientHeight * 0.12));
       }
       tracker.players = players.filter(function (p) { return now - p.lastSeen < LOST_AFTER_MS; });
       tracker.players.sort(function (a, b) { return a.slot - b.slot; });
@@ -577,6 +726,7 @@
     create: create,
     limbPoints: limbPoints,
     handPoints: handPoints,
-    drawSkeleton: drawSkeleton
+    drawSkeleton: drawSkeleton,
+    drawBlob: drawBlob
   };
 })(window);

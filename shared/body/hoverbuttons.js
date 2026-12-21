@@ -100,8 +100,9 @@
    * Creates a set of hand-hover buttons.
    *
    * @param {Object} options Options.
-   * @param {Array<Object>} options.buttons Button specs: `{id, label, icon,
-   *   color}`; positions are set later with `layout`.
+   * @param {Array<Object>} options.buttons Button specs: `{id, icon, color,
+   *   label?, badge?}`; without a label the icon fills the card; the badge is
+   *   a short tag ("0.5×") in a corner bubble. Positions are set by `layout`.
    * @param {function(string)} options.onSelect Called with the button id when
    *   a hand completes the dwell.
    * @param {function(number)} [options.onProgress] Called with progress 0..1
@@ -114,7 +115,7 @@
    */
   function create(options) {
     var buttons = options.buttons.map(function (b) {
-      return { id: b.id, label: b.label, icon: b.icon, color: b.color, x: 0, y: 0, w: 0, h: 0, progress: 0, hot: false, hidden: false };
+      return { id: b.id, label: b.label || "", icon: b.icon, badge: b.badge || "", color: b.color, x: 0, y: 0, w: 0, h: 0, progress: 0, hot: false, hidden: false };
     });
     var lastTick = 0;
     var cooldown = 0;
@@ -161,8 +162,8 @@
     }
 
     /**
-     * Draws the buttons: flat card, progress fill rising from the bottom, icon
-     * and label.
+     * Draws the buttons: flat card, progress fill rising from the bottom, icon,
+     * optional label and optional corner badge.
      *
      * @param {CanvasRenderingContext2D} ctx Context in canvas CSS px.
      */
@@ -192,13 +193,25 @@
         ctx.stroke();
         ctx.restore();
         var iconColor = b.progress > 0.55 ? "#FFFFFF" : b.color;
-        var iconSize = Math.min(w, h) * 0.42;
-        drawIcon(ctx, b.icon, x + w / 2, y + h * 0.42, iconSize, iconColor);
-        ctx.fillStyle = b.progress > 0.2 ? "#FFFFFF" : "#2B2D42";
-        ctx.font = "800 " + Math.round(Math.min(w * 0.14, h * 0.13)) + "px 'Nunito', 'Arial Rounded MT Bold', 'Helvetica Neue', sans-serif";
+        var iconSize = Math.min(w, h) * (b.label ? 0.42 : 0.58);
+        drawIcon(ctx, b.icon, x + w / 2, y + h * (b.label ? 0.42 : 0.5), iconSize, iconColor);
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(b.label, x + w / 2, y + h * 0.8);
+        if (b.label) {
+          ctx.fillStyle = b.progress > 0.2 ? "#FFFFFF" : "#2B2D42";
+          ctx.font = "800 " + Math.round(Math.min(w * 0.14, h * 0.13)) + "px 'Nunito', 'Arial Rounded MT Bold', 'Helvetica Neue', sans-serif";
+          ctx.fillText(b.label, x + w / 2, y + h * 0.8);
+        }
+        if (b.badge) {
+          var br = Math.min(w, h) * 0.2;
+          ctx.fillStyle = "#2B2D42";
+          ctx.beginPath();
+          ctx.arc(x + w - br * 0.6, y + h - br * 0.6, br, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#FFFFFF";
+          ctx.font = "900 " + Math.round(br * (b.badge.length > 2 ? 0.7 : 0.9)) + "px 'Nunito', 'Arial Rounded MT Bold', 'Helvetica Neue', sans-serif";
+          ctx.fillText(b.badge, x + w - br * 0.6, y + h - br * 0.55);
+        }
       }
     }
 

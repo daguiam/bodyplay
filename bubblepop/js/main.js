@@ -10,6 +10,8 @@
  * Main components:
  * - Game states: "loading", "lobby", "countdown", "play", "results", "error".
  * - Bubble spawning, movement, hit tests and pop particles.
+ * - Balloons: cannot be popped by touch; players bat them around and they
+ *   pop (5 points to the last toucher) when pushed onto the floor.
  * - Lobby, HUD and results screens with `HoverButtons` menus.
  * - Camera choice (front, back, back ultra-wide) saved in `localStorage`.
  */
@@ -23,7 +25,9 @@
   var INK = "#2B2D42";
   var BG = "#FFF4E0";
   var BUBBLE_COLORS = ["#FF5A5F", "#1FB5FF", "#FFC233", "#7C5CFF", "#2BC48A", "#FF8A3D", "#FF6FB5"];
-  var CAMERA_LABELS = { front: "Frontal", back: "Traseira", wide: "Grande angular" };
+  var CAMERA_BADGES = { front: "☺", back: "1×", wide: "0.5×" };
+  var BODY_SCALE = 0.6;
+  var MAX_PLAYERS = 6;
   var FONT = "'Nunito', 'Arial Rounded MT Bold', 'Helvetica Neue', sans-serif";
 
   var canvas = document.getElementById("game-canvas");
@@ -36,9 +40,11 @@
   var stateAt = 0;
   var lastNow = 0;
   var bubbles = [];
+  var balloons = [];
+  var balloonAcc = 0;
   var particles = [];
   var floaters = [];
-  var scores = [0, 0, 0, 0];
+  var scores = [0, 0, 0, 0, 0, 0];
   var spawnAcc = 0;
   var noteIdx = 0;
   var lastCountdown = -1;
@@ -49,8 +55,9 @@
   var tracker = global.BodyTrack.create({
     canvas: canvas,
     camera: params.get("cam") || savedCamera || "wide",
-    maxPlayers: 4,
-    demo: params.get("demo") === "1",
+    maxPlayers: 6,
+    bodyScale: parseFloat(params.get("scale")) || BODY_SCALE,
+    demo: parseInt(params.get("demo"), 10) || 0,
     onStatus: function (s, msg) {
       statusEl.textContent = msg;
       statusEl.classList.toggle("hidden", s === "ready");
@@ -60,17 +67,17 @@
 
   var lobbyMenu = global.HoverButtons.create({
     buttons: [
-      { id: "exit", label: "Sair", icon: "home", color: "#FF5A5F" },
-      { id: "play", label: "Jogar", icon: "play", color: "#2BC48A" },
-      { id: "camera", label: "Câmara", icon: "camera", color: "#1FB5FF" }
+      { id: "exit", icon: "home", color: "#FF5A5F" },
+      { id: "play", icon: "play", color: "#2BC48A" },
+      { id: "camera", icon: "camera", color: "#1FB5FF" }
     ],
     onSelect: onMenu,
     onProgress: function (p) { Audio.hoverTick(p); }
   });
   var resultsMenu = global.HoverButtons.create({
     buttons: [
-      { id: "menu", label: "Menu", icon: "home", color: "#7C5CFF" },
-      { id: "again", label: "Outra vez", icon: "again", color: "#2BC48A" }
+      { id: "menu", icon: "home", color: "#7C5CFF" },
+      { id: "again", icon: "again", color: "#2BC48A" }
     ],
     onSelect: onMenu,
     onProgress: function (p) { Audio.hoverTick(p); }
@@ -98,9 +105,9 @@
     }
   }
 
-  /** Writes the current camera name into the camera button label. */
+  /** Shows the current camera on the camera button badge (☺ front, 1× back, 0.5× wide). */
   function updateCameraLabel() {
-    lobbyMenu.get("camera").label = CAMERA_LABELS[tracker.cameraMode] || "Câmara";
+    lobbyMenu.get("camera").badge = CAMERA_BADGES[tracker.cameraMode] || "";
     lobbyMenu.get("camera").icon = tracker.cameraMode === "wide" ? "wide" : "camera";
   }
 
@@ -113,8 +120,9 @@
     state = next;
     stateAt = lastNow;
     if (next === "countdown") {
-      bubbles = []; particles = []; floaters = [];
-      scores = [0, 0, 0, 0];
+      bubbles = []; balloons = []; particles = []; floaters = [];
+      balloonAcc = 0;
+      scores = [0, 0, 0, 0, 0, 0];
       lastCountdown = -1;
       spawnAcc = 0;
     } else if (next === "play") {
@@ -146,29 +154,39 @@
 
   /** Positions the lobby and results buttons for the current screen size. */
   function layout() {
-    var big = 340 * U, small = 230 * U, top = 60 * U, side = 70 * U;
+    var big = 300 * U, small = 220 * U, mid = H * 0.36, side = 60 * U;
     lobbyMenu.layout([
-      { x: side, y: top, w: small, h: small },
-      { x: W / 2 - big / 2, y: top + 90 * U, w: big, h: big },
-      { x: W - side - small, y: top, w: small, h: small }
+      { x: side, y: mid - small / 2, w: small, h: small },
+      { x: W / 2 - big / 2, y: mid - big / 2, w: big, h: big },
+      { x: W - side - small, y: mid - small / 2, w: small, h: small }
     ]);
     resultsMenu.layout([
-      { x: side, y: top, w: small, h: small },
-      { x: W - side - big, y: top, w: big, h: big }
+      { x: side, y: mid - small / 2, w: small, h: small },
+      { x: W - side - big, y: mid - big / 2, w: big, h: big }
     ]);
   }
 
   /**
-   * Spawns one bubble below the bottom edge.
+   * Spawns one bubble below the bottom edge, away from the latest bubbles
+   * so they spread over the whole width.
    *
    * @param {number} elapsed Time since the round started [ms].
    */
   function spawnBubble(elapsed) {
     var golden = Math.random() < 0.08;
-    var r = (golden ? 60 : 50 + Math.random() * 45) * U;
-    var speed = (120 + Math.random() * 70 + elapsed / ROUND_MS * 90) * U;
+    var r = (golden ? 42 : 30 + Math.random() * 24) * U;
+    var speed = (110 + Math.random() * 60 + elapsed / ROUND_MS * 80) * U;
+    var x = r, bestGap = -1;
+    for (var c = 0; c < 6; c++) {
+      var cand = r + Math.random() * (W - 2 * r);
+      var gap = W;
+      for (var k = Math.max(0, bubbles.length - 6); k < bubbles.length; k++) {
+        gap = Math.min(gap, Math.abs(bubbles[k].x - cand));
+      }
+      if (gap > bestGap) { bestGap = gap; x = cand; }
+    }
     bubbles.push({
-      x: r + Math.random() * (W - 2 * r),
+      x: x,
       y: H + r,
       r: r,
       vy: -speed,
@@ -206,7 +224,7 @@
    */
   function updatePlay(dt, elapsed) {
     var s = dt / 1000;
-    var rate = 1.3 + (elapsed / ROUND_MS) * 1.9 + tracker.players.length * 0.35;
+    var rate = 1.1 + (elapsed / ROUND_MS) * 1.4 + tracker.players.length * 0.3;
     spawnAcc += rate * s;
     while (spawnAcc >= 1) { spawnAcc -= 1; spawnBubble(elapsed); }
 
@@ -228,7 +246,119 @@
       if (hit) { popBubble(b, hit); bubbles.splice(i, 1); }
       else if (b.y < -b.r) { bubbles.splice(i, 1); }
     }
+    updateBalloons(s, limbs);
     updateEffects(s);
+  }
+
+  /**
+   * Spawns, moves and resolves balloons: buoyant, slowed by drag, pushed away
+   * by any limb they touch, bounced by the side walls and ceiling, popped
+   * when they reach the floor after a player touched them.
+   *
+   * @param {number} s Frame time [s].
+   * @param {Array<{x:number,y:number,r:number,player:Object}>} limbs Contact points [px].
+   */
+  function updateBalloons(s, limbs) {
+    var maxBalloons = Math.min(4, 1 + Math.ceil(tracker.players.length / 2));
+    balloonAcc += s;
+    if (balloonAcc > 5 && balloons.length < maxBalloons) {
+      balloonAcc = 0;
+      var r0 = 72 * U;
+      balloons.push({
+        x: r0 + Math.random() * (W - 2 * r0), y: H + r0, vx: 0, vy: -260 * U, r: r0, age: 0,
+        color: BUBBLE_COLORS[Math.floor(Math.random() * BUBBLE_COLORS.length)], toucher: null, cool: 0
+      });
+    }
+    var floor = H - 12 * U;
+    for (var i = balloons.length - 1; i >= 0; i--) {
+      var b = balloons[i];
+      b.age += s;
+      b.cool = Math.max(0, b.cool - s);
+      b.vy -= 55 * U * s;
+      var drag = Math.max(0, 1 - 0.9 * s);
+      b.vx *= drag; b.vy *= drag;
+      b.x += b.vx * s; b.y += b.vy * s;
+      for (var j = 0; j < limbs.length && b.cool === 0; j++) {
+        var l = limbs[j];
+        var dx = b.x - l.x, dy = b.y - l.y, d = Math.hypot(dx, dy) || 1;
+        if (d < b.r + l.r) {
+          b.vx = dx / d * 620 * U;
+          b.vy = dy / d * 620 * U;
+          b.x = l.x + dx / d * (b.r + l.r);
+          b.y = l.y + dy / d * (b.r + l.r);
+          b.toucher = l.player;
+          b.cool = 0.15;
+          Audio.hoverTick(0.2);
+        }
+      }
+      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.7; }
+      if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.7; }
+      var leaving = b.age > 22;
+      if (!leaving && b.y < b.r && b.vy < 0) { b.y = b.r; b.vy = Math.abs(b.vy) * 0.5; }
+      if (b.toucher && b.y + b.r >= floor) {
+        popBalloon(b);
+        balloons.splice(i, 1);
+      } else if (b.y < -b.r * 2) {
+        balloons.splice(i, 1);
+      }
+    }
+  }
+
+  /**
+   * Pops a balloon on the floor: 5 points to the last player who touched it.
+   *
+   * @param {Object} b Balloon.
+   */
+  function popBalloon(b) {
+    var p = b.toucher;
+    scores[p.slot] += 5;
+    Audio.pop(7, true);
+    for (var i = 0; i < 16; i++) {
+      var a = Math.PI + (i / 15) * Math.PI;
+      var sp = (250 + Math.random() * 300) * U;
+      particles.push({ x: b.x, y: b.y + b.r * 0.6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: b.r * 0.12, color: b.color, life: 1 });
+    }
+    particles.push({ ring: true, x: b.x, y: b.y, r: b.r, color: p.color, life: 1 });
+    floaters.push({ x: b.x, y: b.y - b.r, text: "+5", color: p.color, life: 1.3 });
+  }
+
+  /**
+   * Draws a flat balloon with knot and string; ringed in the colour of the
+   * last player who touched it.
+   *
+   * @param {Object} b Balloon.
+   */
+  function drawBalloon(b) {
+    var rx = b.r * 0.85, ry = b.r;
+    ctx.save();
+    ctx.strokeStyle = INK;
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 3 * U;
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y + ry + 10 * U);
+    for (var k = 1; k <= 6; k++) {
+      ctx.lineTo(b.x + Math.sin(k * 1.4 + b.age * 4) * 8 * U, b.y + ry + 10 * U + k * 14 * U);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = b.color;
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y + ry - 4 * U);
+    ctx.lineTo(b.x + 12 * U, b.y + ry + 12 * U);
+    ctx.lineTo(b.x - 12 * U, b.y + ry + 12 * U);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(b.x, b.y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = (b.toucher ? 10 : 5) * U;
+    ctx.strokeStyle = b.toucher ? b.toucher.color : "#FFFFFF";
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.8)";
+    ctx.beginPath();
+    ctx.ellipse(b.x - rx * 0.4, b.y - ry * 0.4, rx * 0.16, ry * 0.24, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   /**
@@ -301,6 +431,14 @@
     ctx.restore();
   }
 
+  /** Draws the floor strip where balloons pop. */
+  function drawFloorLine() {
+    ctx.fillStyle = "rgba(43,45,66,0.18)";
+    for (var x = 0; x < W; x += 60 * U) {
+      ctx.fillRect(x, H - 12 * U, 36 * U, 12 * U);
+    }
+  }
+
   /** Draws pop particles, rings and floating score texts. */
   function drawEffects() {
     particles.forEach(function (p) {
@@ -350,10 +488,10 @@
     ctx.fillText(str, x, y);
   }
 
-  /** Draws every tracked player as a flat avatar, with a hello ring on join. */
+  /** Draws every tracked player as a blob character, with a hello ring on join. */
   function drawPlayers() {
     tracker.players.forEach(function (p) {
-      global.BodyTrack.drawSkeleton(ctx, p, 0.92);
+      global.BodyTrack.drawBlob(ctx, p, 1);
       var age = lastNow - p.joinedAt;
       if (age < 1200 && p.centre) {
         ctx.save();
@@ -368,26 +506,109 @@
     });
   }
 
-  /** Draws the lobby: title, players found and how to start. */
+  /**
+   * Draws the lobby with pictures instead of words: player blob chips,
+   * a "walk in" hint while nobody is seen, and a bouncing hand pointing at
+   * the play button once someone is.
+   */
   function drawLobby() {
-    var titleY = H - 250 * U;
-    text("Bubble Pop", W / 2, titleY, 130 * U, "#FF5A5F", "#FFFFFF");
+    var t = lastNow / 1000;
     var n = tracker.players.length;
-    var msg = n === 0 ? "Entra na imagem para jogar!" : "Põe a mão no botão verde ▶";
-    text(msg, W / 2, titleY + 110 * U, 56 * U, INK, "#FFFFFF");
-    var chip = 70 * U, gap = 24 * U;
-    var total = 4 * chip + 3 * gap;
-    for (var s = 0; s < 4; s++) {
+    var chip = 70 * U, gap = 22 * U;
+    var total = MAX_PLAYERS * chip + (MAX_PLAYERS - 1) * gap;
+    var cy = H - 90 * U;
+    for (var s = 0; s < MAX_PLAYERS; s++) {
       var cx = W / 2 - total / 2 + s * (chip + gap) + chip / 2;
-      var cy = titleY - 130 * U;
       var here = tracker.players.some(function (p) { return p.slot === s; });
-      ctx.fillStyle = here ? global.BodyTrack.COLORS[s].hex : "rgba(43,45,66,0.12)";
-      ctx.beginPath();
-      ctx.arc(cx, cy, chip / 2, 0, Math.PI * 2);
-      ctx.fill();
-      text(String(s + 1), cx, cy + 2 * U, chip * 0.5, here ? "#FFFFFF" : "rgba(43,45,66,0.35)");
+      drawMiniBlob(cx, cy + (here ? Math.sin(t * 6 + s) * 6 * U : 0), chip / 2, here ? global.BodyTrack.COLORS[s].hex : "rgba(43,45,66,0.14)", here);
+    }
+    if (n === 0) {
+      var wx = W / 2 + Math.sin(t * 1.5) * 160 * U;
+      ctx.save();
+      ctx.setLineDash([18 * U, 14 * U]);
+      ctx.lineWidth = 8 * U;
+      ctx.strokeStyle = "rgba(43,45,66,0.35)";
+      global.HoverButtons.roundRect(ctx, W / 2 - 300 * U, H / 2 - 120 * U, 600 * U, 380 * U, 40 * U);
+      ctx.stroke();
+      ctx.restore();
+      drawMiniBlob(wx, H / 2 + 90 * U + Math.abs(Math.sin(t * 5)) * -20 * U, 95 * U, "#FFC233", true);
+    } else {
+      var b = lobbyMenu.get("play");
+      drawPointer(b.x - 70 * U + Math.abs(Math.sin(t * 4)) * 30 * U, b.y + b.h / 2);
     }
     lobbyMenu.draw(ctx);
+  }
+
+  /**
+   * Draws a small blob face (player chip and lobby pictures).
+   *
+   * @param {number} x Centre x [px].
+   * @param {number} y Centre y [px].
+   * @param {number} r Radius [px].
+   * @param {string} color Fill colour.
+   * @param {boolean} face Whether to draw eyes and a smile.
+   */
+  function drawMiniBlob(x, y, r, color, face) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * 0.92, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (!face) { return; }
+    ctx.lineWidth = Math.max(3, r * 0.08);
+    ctx.strokeStyle = "#FFFFFF";
+    ctx.stroke();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.arc(x - r * 0.32, y - r * 0.15, r * 0.2, 0, Math.PI * 2);
+    ctx.arc(x + r * 0.32, y - r * 0.15, r * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(x - r * 0.3, y - r * 0.12, r * 0.1, 0, Math.PI * 2);
+    ctx.arc(x + r * 0.34, y - r * 0.12, r * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(x, y + r * 0.15, r * 0.25, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.stroke();
+  }
+
+  /**
+   * Draws a blob hand with an arrow pointing right (at a button beside it).
+   *
+   * @param {number} x Hand centre x [px].
+   * @param {number} y Hand centre y [px].
+   */
+  function drawPointer(x, y) {
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.moveTo(x + 95 * U, y);
+    ctx.lineTo(x + 50 * U, y - 34 * U);
+    ctx.lineTo(x + 50 * U, y + 34 * U);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.arc(x, y, 46 * U, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#FFC233";
+    ctx.beginPath();
+    ctx.arc(x, y, 36 * U, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /**
+   * Returns the colour slots that have scored or are in view.
+   *
+   * @returns {number[]} Slot indices, ascending.
+   */
+  function activeSlots() {
+    var out = [];
+    for (var s = 0; s < MAX_PLAYERS; s++) {
+      if (scores[s] > 0 || tracker.players.some(function (p) { return p.slot === s; })) { out.push(s); }
+    }
+    return out;
   }
 
   /**
@@ -408,16 +629,16 @@
     ctx.closePath();
     ctx.fill();
     text(String(Math.ceil(remaining / 1000)), cx, cy + 3 * U, r * 0.9, "#FFFFFF", INK);
-    var slots = [0, 1, 2, 3].filter(function (s) {
-      return scores[s] > 0 || tracker.players.some(function (p) { return p.slot === s; });
-    });
+    var slots = activeSlots();
+    var pw = 150 * U, ph = 96 * U, step = 170 * U;
     for (var i = 0; i < slots.length; i++) {
-      var sx = i < 2 ? 50 * U + i * 230 * U : W - 50 * U - (i - 1) * 230 * U;
+      var col = i % 3;
+      var sx = i < 3 ? 40 * U + col * step : W - 40 * U - pw - col * step;
       var c = global.BodyTrack.COLORS[slots[i]].hex;
-      global.HoverButtons.roundRect(ctx, sx, 40 * U, 200 * U, 110 * U, 30 * U);
+      global.HoverButtons.roundRect(ctx, sx, 40 * U, pw, ph, 28 * U);
       ctx.fillStyle = c;
       ctx.fill();
-      text(String(scores[slots[i]]), sx + 100 * U, 97 * U, 78 * U, "#FFFFFF");
+      text(String(scores[slots[i]]), sx + pw / 2, 40 * U + ph / 2 + 3 * U, 64 * U, "#FFFFFF");
     }
   }
 
@@ -435,17 +656,62 @@
     ctx.arc(W / 2, H / 2, size * 0.75, 0, Math.PI * 2);
     ctx.fill();
     text(n > 0 ? String(n) : "Já!", W / 2, H / 2 + 8 * U, size * (n > 0 ? 1 : 0.6), "#FFFFFF");
-    text("Rebenta as bolhas com as mãos e os pés!", W / 2, H / 2 + size * 0.75 + 70 * U, 54 * U, INK, "#FFFFFF");
+    drawHowTo(W / 2, H / 2 + 330 * U);
+  }
+
+  /**
+   * Draws the "how to play" pictogram: a blob hand reaching a bubble that
+   * bursts, and a blob foot doing the same.
+   *
+   * @param {number} x Centre x [px].
+   * @param {number} y Centre y [px].
+   */
+  function drawHowTo(x, y) {
+    var pairs = [[-160, "#1FB5FF", 1], [160, "#FF6FB5", 0.75]];
+    for (var i = 0; i < pairs.length; i++) {
+      var px = x + pairs[i][0] * U;
+      ctx.fillStyle = "#FFC233";
+      ctx.beginPath();
+      ctx.ellipse(px - 55 * U, y + 10 * U, 34 * U, 34 * U * pairs[i][2], 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 6 * U;
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.stroke();
+      ctx.fillStyle = pairs[i][1];
+      ctx.beginPath();
+      ctx.arc(px + 35 * U, y - 15 * U, 40 * U, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "#FFC233";
+      ctx.lineCap = "round";
+      for (var k = 0; k < 3; k++) {
+        var a = -Math.PI / 2 + (k - 1) * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(px + 35 * U + Math.cos(a) * 55 * U, y - 15 * U + Math.sin(a) * 55 * U);
+        ctx.lineTo(px + 35 * U + Math.cos(a) * 80 * U, y - 15 * U + Math.sin(a) * 80 * U);
+        ctx.stroke();
+      }
+    }
   }
 
   /** Draws the results: one bar per player, crown on the best, team total. */
   function drawResults() {
-    var slots = [0, 1, 2, 3].filter(function (s) { return scores[s] > 0; });
+    var slots = scores.map(function (v, s) { return s; }).filter(function (s) { return scores[s] > 0; });
     var best = Math.max.apply(null, scores.concat([1]));
     var total = scores.reduce(function (a, b) { return a + b; }, 0);
-    text("Fantástico!", W / 2, 120 * U, 120 * U, "#FF5A5F", "#FFFFFF");
-    text("A equipa rebentou " + total + " bolhas", W / 2, 240 * U, 58 * U, INK, "#FFFFFF");
-    var barW = 200 * U, gap = 60 * U, base = H - 120 * U, maxH = H * 0.45;
+    for (var st = -1; st <= 1; st++) {
+      drawStar(W / 2 + st * 130 * U, 110 * U + Math.abs(st) * 25 * U, (st === 0 ? 75 : 55) * U);
+    }
+    ctx.fillStyle = "#1FB5FF";
+    ctx.beginPath();
+    ctx.arc(W / 2 - 90 * U, 245 * U, 42 * U, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 6 * U;
+    ctx.strokeStyle = "#FFFFFF";
+    ctx.stroke();
+    text("× " + total, W / 2 + 40 * U, 248 * U, 76 * U, INK, "#FFFFFF");
+    var gap = 40 * U, base = H - 120 * U, maxH = H * 0.45;
+    var barW = Math.min(200 * U, (W * 0.62 - gap * (slots.length - 1)) / Math.max(1, slots.length));
     var totalW = slots.length * barW + (slots.length - 1) * gap;
     for (var i = 0; i < slots.length; i++) {
       var s = slots[i];
@@ -455,10 +721,32 @@
       global.HoverButtons.roundRect(ctx, x, base - h, barW, h, 28 * U);
       ctx.fillStyle = global.BodyTrack.COLORS[s].hex;
       ctx.fill();
-      text(String(scores[s]), x + barW / 2, base - h + 60 * U, 80 * U, "#FFFFFF");
-      if (scores[s] === best && t >= 1) { drawCrown(x + barW / 2, base - h - 60 * U, 90 * U); }
+      text(String(scores[s]), x + barW / 2, base - h + 50 * U, Math.min(80 * U, barW * 0.45), "#FFFFFF");
+      if (scores[s] === best && t >= 1) { drawCrown(x + barW / 2, base - h - 50 * U, Math.min(90 * U, barW * 0.6)); }
     }
     resultsMenu.draw(ctx);
+  }
+
+  /**
+   * Draws a flat yellow star.
+   *
+   * @param {number} x Centre x [px].
+   * @param {number} y Centre y [px].
+   * @param {number} r Outer radius [px].
+   */
+  function drawStar(x, y, r) {
+    ctx.fillStyle = "#FFC233";
+    ctx.beginPath();
+    for (var k = 0; k < 10; k++) {
+      var rr = k % 2 ? r * 0.45 : r;
+      var a = -Math.PI / 2 + k * Math.PI / 5;
+      ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.lineWidth = Math.max(3, r * 0.1);
+    ctx.strokeStyle = "#FFFFFF";
+    ctx.stroke();
   }
 
   /**
@@ -508,6 +796,8 @@
     } else if (state === "play") {
       updatePlay(dt, elapsed);
       bubbles.forEach(drawBubble);
+      balloons.forEach(drawBalloon);
+      drawFloorLine();
       drawPlayers();
       drawEffects();
       drawHud(Math.max(0, ROUND_MS - elapsed));

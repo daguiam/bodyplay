@@ -2,6 +2,12 @@
 
 All notable changes to **Bubble Pop** are documented here.
 
+## [0.2.0] - 2026-12-21
+- Blob characters: each player is a wobbly flat blob with a face and floating blob hands and feet (`BodyTrack.drawBlob`; `drawSkeleton` kept).
+- Up to 6 players (6 colours); bodies drawn at 60 % size (`bodyScale`, `?scale=`) so players move around to reach the whole screen; smaller bubbles spawned spread across the width.
+- Balloons: cannot be popped by touch; players bat them around and they pop for 5 points (last toucher) when pushed onto the floor.
+- Icon-only, wordless interface: icon buttons, camera badge (☺ / 1× / 0.5×), bouncing hand pointing at play, picture how-to on the countdown, stars and bubble count on results; menu buttons moved to chest height.
+
 ## [0.1.0] - 2026-12-21
 - First playable version: 1–4 players tracked by the phone camera (self-hosted MediaPipe Pose Landmarker, on-device only), each with their own colour; bubbles are popped with hands, feet or head; 60 s rounds, golden star bubbles worth 3, results with a crown and team total.
 - Body-only interface: players join by stepping into view; menus are chosen by holding a hand over a big button (Jogar, Câmara, Sair, Outra vez, Menu).
