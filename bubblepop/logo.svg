@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Bubble Pop Logo">
+  <rect width="640" height="360" fill="#FFF4E0"/>
+  <circle cx="560" cy="70" r="110" fill="#1FB5FF" opacity="0.18"/>
+  <circle cx="70" cy="320" r="120" fill="#FFC233" opacity="0.22"/>
+  <g stroke="#FFFFFF" stroke-width="5">
+    <circle cx="470" cy="110" r="44" fill="#1FB5FF"/>
+    <circle cx="550" cy="200" r="30" fill="#7C5CFF"/>
+    <circle cx="400" cy="70" r="24" fill="#2BC48A"/>
+    <circle cx="560" cy="290" r="22" fill="#FF6FB5"/>
+    <circle cx="300" cy="80" r="20" fill="#FF8A3D"/>
+  </g>
+  <g fill="#FFFFFF" opacity="0.85">
+    <circle cx="455" cy="95" r="9"/>
+    <circle cx="540" cy="190" r="6"/>
+    <circle cx="393" cy="63" r="5"/>
+  </g>
+  <g stroke="#FFC233" stroke-width="8" stroke-linecap="round">
+    <line x1="250" y1="160" x2="230" y2="138"/>
+    <line x1="270" y1="152" x2="272" y2="124"/>
+    <line x1="232" y1="182" x2="205" y2="176"/>
+  </g>
+  <circle cx="226" cy="132" r="6" fill="#1FB5FF"/>
+  <circle cx="290" cy="128" r="5" fill="#FF5A5F"/>
+  <g stroke="#FF5A5F" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M150 220 L150 290"/>
+    <path d="M150 230 L196 180 L230 172"/>
+    <path d="M150 230 L112 262"/>
+  </g>
+  <circle cx="150" cy="200" r="26" fill="#FF5A5F"/>
+  <circle cx="141" cy="196" r="4.5" fill="#FFFFFF"/>
+  <circle cx="159" cy="196" r="4.5" fill="#FFFFFF"/>
+  <circle cx="236" cy="170" r="14" fill="#FF5A5F" stroke="#FFFFFF" stroke-width="5"/>
+  <text x="400" y="262" text-anchor="middle" font-family="'Nunito', 'Arial Rounded MT Bold', 'Helvetica Neue', Arial, sans-serif" font-size="74" font-weight="900" fill="#FF5A5F" stroke="#FFFFFF" stroke-width="10" paint-order="stroke" letter-spacing="1">Bubble Pop</text>
+</svg>
