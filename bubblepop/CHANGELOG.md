@@ -2,6 +2,11 @@
 
 All notable changes to **Bubble Pop** are documented here.
 
+## [0.4.0] - 2026-12-21
+- Smooth tracking: One Euro filter on every landmark per detection plus per-frame easing, so blobs glide at the display rate instead of jittering.
+- Hands are small round blobs again (smaller than the head blob).
+- Better person recognition: the full Pose Landmarker model by default (`?model=lite` for the faster one); a pose counts only with a visible face and both shoulders, and joins after 0.3 s in view, so stray detections don't become players.
+
 ## [0.3.0] - 2026-12-21
 - Head and hands: each player is a head blob with a face plus two open-hand blobs (`BodyTrack.drawHeadBlob`, `drawHandBlobs`, `headPoint`); no body or feet. Head and hands pop bubbles and push balloons; menu buttons are chosen with a hand (so a head does not start a game by accident) or by tap/click.
 - Players are matched frame to frame by their face (nose and eyes) so each blob stays with the same person.

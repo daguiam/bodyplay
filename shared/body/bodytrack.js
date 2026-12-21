@@ -20,8 +20,11 @@
  *   floating blob hands and feet.
  * - `BodyTrack.headPoint(player)` / `drawHeadBlob(ctx, player, alpha)`: the
  *   head as a blob character with a face.
- * - `BodyTrack.drawHandBlobs(ctx, player, alpha)`: open-hand blobs (palm and
- *   fingers) pointing along each forearm.
+ * - `BodyTrack.drawHandBlobs(ctx, player, alpha)`: small round hand blobs.
+ * - Smoothing: a One Euro filter per landmark on each detection, then
+ *   per-frame easing of the drawn landmarks towards the filtered ones.
+ * - Human check: a pose counts only with a visible face and both shoulders,
+ *   and a new player joins after being seen for `CONFIRM_MS`.
  * - Demo mode (`demo: true`): two synthetic dancers plus the mouse as a hand,
  *   for testing on a computer without a camera.
  */
@@ -57,7 +60,11 @@
 
   var NUM_LANDMARKS = 33;
   var MIN_VISIBILITY = 0.45;
-  var SMOOTHING = 0.6;
+  var MIN_CUTOFF_HZ = 1.0;
+  var BETA_PER_HEIGHT = 4.0;
+  var DERIV_CUTOFF_HZ = 1.0;
+  var EASE_MS = 45;
+  var CONFIRM_MS = 300;
   var LOST_AFTER_MS = 900;
   var MATCH_DISTANCE = 0.28;
 
@@ -137,6 +144,48 @@
   }
 
   /**
+   * Returns the One Euro filter smoothing factor for a cutoff frequency.
+   *
+   * @param {number} cutoff Cutoff frequency [Hz].
+   * @param {number} dt Time step [s].
+   * @returns {number} Smoothing factor 0..1.
+   */
+  function euroAlpha(cutoff, dt) {
+    var tau = 1 / (2 * Math.PI * cutoff);
+    return 1 / (1 + tau / dt);
+  }
+
+  /**
+   * One Euro filter step for one coordinate: strong smoothing when still,
+   * little lag when moving fast.
+   *
+   * @param {{v:number, d:number}} st Filter state (value, derivative), updated in place.
+   * @param {number} x New measurement [px].
+   * @param {number} dt Time since the last measurement [s].
+   * @param {number} beta Speed coefficient [1/px].
+   * @returns {number} Filtered value [px].
+   */
+  function euroStep(st, x, dt, beta) {
+    var dx = (x - st.v) / dt;
+    st.d += (dx - st.d) * euroAlpha(DERIV_CUTOFF_HZ, dt);
+    var cutoff = MIN_CUTOFF_HZ + beta * Math.abs(st.d);
+    st.v += (x - st.v) * euroAlpha(cutoff, dt);
+    return st.v;
+  }
+
+  /**
+   * Returns true when a pose looks like a real person: a visible face point
+   * and both shoulders.
+   *
+   * @param {Array<{x:number,y:number,v:number}>} kp Pose landmarks.
+   * @returns {boolean} Whether to track it.
+   */
+  function isHuman(kp) {
+    var face = kp[0].v >= 0.5 || kp[2].v >= 0.5 || kp[5].v >= 0.5;
+    return face && kp[11].v >= 0.5 && kp[12].v >= 0.5;
+  }
+
+  /**
    * Returns the contact points of a player: hands, feet and head, each with
    * the limb kind and a contact radius relative to the shoulder width.
    *
@@ -154,8 +203,8 @@
     var lf = meanPoint(kp, [27, 29, 31]);
     var rf = meanPoint(kp, [28, 30, 32]);
     var hd = meanPoint(kp, [0]);
-    if (lh) { out.push({ x: lh.x, y: lh.y, r: size * 0.32, kind: "hand" }); }
-    if (rh) { out.push({ x: rh.x, y: rh.y, r: size * 0.32, kind: "hand" }); }
+    if (lh) { out.push({ x: lh.x, y: lh.y, r: size * 0.28, kind: "hand" }); }
+    if (rh) { out.push({ x: rh.x, y: rh.y, r: size * 0.28, kind: "hand" }); }
     if (lf) { out.push({ x: lf.x, y: lf.y, r: size * 0.3, kind: "foot" }); }
     if (rf) { out.push({ x: rf.x, y: rf.y, r: size * 0.3, kind: "foot" }); }
     if (hd) { out.push({ x: hd.x, y: hd.y, r: size * 0.45, kind: "head" }); }
@@ -419,8 +468,8 @@
   }
 
   /**
-   * Draws a player's hands as flat open-hand blobs (palm, four fingers and a
-   * thumb) pointing from the elbow towards the hand.
+   * Draws a player's hands as small round wobbly blobs: a darker ring of the
+   * player's colour around a lighter centre, without the bubble highlight.
    *
    * @param {CanvasRenderingContext2D} ctx Target context (canvas px).
    * @param {Object} player Tracked player.
@@ -429,39 +478,22 @@
    *   BodyTrack.drawHandBlobs(ctx, player, 1); BodyTrack.drawHeadBlob(ctx, player, 1);
    */
   function drawHandBlobs(ctx, player, alpha) {
-    var kp = player.kp;
-    var sides = [[13, [15, 17, 19, 21], -1], [14, [16, 18, 20, 22], 1]];
+    var hands = handPoints(player);
     var t = performance.now() / 1000;
     ctx.save();
     ctx.globalAlpha = alpha;
-    for (var i = 0; i < sides.length; i++) {
-      var hand = meanPoint(kp, sides[i][1]);
-      if (!hand) { continue; }
-      var elbow = kp[sides[i][0]];
-      var ang = elbow.v >= MIN_VISIBILITY ? Math.atan2(hand.y - elbow.y, hand.x - elbow.x) : -Math.PI / 2;
-      var r = player.size * 0.4;
-      ctx.save();
-      ctx.translate(hand.x, hand.y);
-      ctx.rotate(ang + Math.PI / 2);
+    for (var i = 0; i < hands.length; i++) {
+      var h = hands[i];
       ctx.fillStyle = shade(player.color, -0.12);
-      ctx.strokeStyle = "#FFFFFF";
-      ctx.lineWidth = Math.max(3, r * 0.14);
-      ctx.beginPath();
-      for (var f = 0; f < 4; f++) {
-        var fx = (f - 1.5) * r * 0.42;
-        var len = r * (f === 1 || f === 2 ? 1.0 : 0.85) + Math.sin(t * 6 + f) * r * 0.04;
-        ctx.moveTo(fx + r * 0.17, -r * 0.3);
-        ctx.arc(fx, -r * 0.3 - len, r * 0.17, 0, Math.PI, true);
-        ctx.lineTo(fx - r * 0.17, -r * 0.3);
-      }
-      var tx = sides[i][2] * r * 0.85;
-      ctx.moveTo(tx, r * 0.05);
-      ctx.arc(tx + sides[i][2] * r * 0.35, -r * 0.35, r * 0.17, 0, Math.PI * 2);
-      ctx.moveTo(r * 0.8, 0);
-      ctx.arc(0, 0, r * 0.8, 0, Math.PI * 2);
-      ctx.stroke();
+      blobPath(ctx, h.x, h.y, h.r, h.r * 0.95, t, player.slot * 1.7 + i * 2.1);
       ctx.fill();
-      ctx.restore();
+      ctx.lineWidth = Math.max(3, h.r * 0.14);
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.stroke();
+      ctx.fillStyle = player.color;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.r * 0.45, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
@@ -479,6 +511,8 @@
    *   screen, so players look smaller and must move to reach the edges.
    * @param {boolean|null} [options.mirror=null] Mirror the image and poses
    *   left-right; null mirrors only the front camera.
+   * @param {string} [options.model="full"] Pose model: "full" (more accurate,
+   *   better at a distance) or "lite" (faster).
    * @param {number} [options.demo=0] Number of synthetic dancers instead of a
    *   camera (0 = real camera).
    * @param {function(string, string)} [options.onStatus] Called with
@@ -493,6 +527,9 @@
     var canvas = options.canvas;
     var maxPlayers = Math.max(1, Math.min(COLORS.length, options.maxPlayers || COLORS.length));
     var bodyScale = options.bodyScale || 1;
+    var modelName = options.model === "lite" ? "lite" : "full";
+    var tracks = [];
+    var lastFrameNow = 0;
     var demoCount = Math.max(0, Math.min(COLORS.length, options.demo | 0));
     var onStatus = options.onStatus || function () {};
     var video = document.createElement("video");
@@ -509,6 +546,7 @@
       demo: demoCount > 0,
       mirror: typeof options.mirror === "boolean" ? options.mirror : null,
       isMirrored: isMirrored,
+      reset: reset,
       video: video,
       start: start,
       setCamera: setCamera,
@@ -545,7 +583,7 @@
         return vision.FilesetResolver.forVisionTasks(VENDOR_BASE + "wasm").then(function (fileset) {
           var opts = function (delegate) {
             return {
-              baseOptions: { modelAssetPath: VENDOR_BASE + "models/pose_landmarker_lite.task", delegate: delegate },
+              baseOptions: { modelAssetPath: VENDOR_BASE + "models/pose_landmarker_" + modelName + ".task", delegate: delegate },
               runningMode: "VIDEO",
               numPoses: maxPlayers,
               minPoseDetectionConfidence: 0.5,
@@ -637,11 +675,17 @@
      */
     function setCamera(mode) {
       tracker.cameraMode = mode;
-      tracker.players = [];
+      reset();
       if (tracker.demo) { return Promise.resolve(); }
       return openCamera().catch(function () {
         setStatus("error", "Não foi possível mudar de câmara.");
       });
+    }
+
+    /** Forgets every tracked person (after a camera or mirror change). */
+    function reset() {
+      tracks = [];
+      tracker.players = [];
     }
 
     /**
@@ -764,60 +808,93 @@
     }
 
     /**
-     * Matches new poses to known players (nearest face centre), smooths
-     * landmarks, adds new players in free colour slots and drops lost ones.
+     * Matches new human poses to known tracks (nearest face centre), runs the
+     * One Euro filter on their landmarks, starts new tracks in free colour
+     * slots, confirms tracks seen for `CONFIRM_MS` and drops lost ones.
+     * Confirmed tracks are published as `tracker.players`.
      *
      * @param {Array<Array<{x:number,y:number,v:number}>>} poses Poses in canvas px.
      * @param {number} now Time [ms].
      */
     function assign(poses, now) {
-      var players = tracker.players;
-      var cw = canvas.clientWidth;
+      var cw = canvas.clientWidth, ch = canvas.clientHeight;
+      var beta = BETA_PER_HEIGHT / Math.max(1, ch);
       var used = {};
       var i, j;
-      for (i = 0; i < players.length; i++) { players[i].isNew = false; }
+      for (i = 0; i < tracks.length; i++) { tracks[i].isNew = false; }
       for (j = 0; j < poses.length; j++) {
         var kp = poses[j];
+        if (!isHuman(kp)) { continue; }
         var c = faceCentre(kp);
         if (!c) { continue; }
         var best = null, bestD = MATCH_DISTANCE * cw;
-        for (i = 0; i < players.length; i++) {
-          if (used[players[i].id]) { continue; }
-          var pc = players[i].centre;
+        for (i = 0; i < tracks.length; i++) {
+          if (used[tracks[i].id]) { continue; }
+          var pc = tracks[i].centre;
           var dd = Math.hypot(pc.x - c.x, pc.y - c.y);
-          if (dd < bestD) { bestD = dd; best = players[i]; }
+          if (dd < bestD) { bestD = dd; best = tracks[i]; }
         }
         if (best) {
+          var dt = Math.max(0.008, (now - best.lastSeen) / 1000);
           for (i = 0; i < NUM_LANDMARKS; i++) {
-            var o = best.kp[i], n = kp[i];
-            o.x += (n.x - o.x) * SMOOTHING;
-            o.y += (n.y - o.y) * SMOOTHING;
-            o.v = n.v;
+            var f = best.filt[i], n = kp[i];
+            best.target[i].x = euroStep(f.x, n.x, dt, beta);
+            best.target[i].y = euroStep(f.y, n.y, dt, beta);
+            best.target[i].v = best.kp[i].v = n.v;
           }
-        } else if (players.length < maxPlayers) {
-          var slot = freeSlot();
+        } else if (tracks.length < maxPlayers) {
           best = {
             id: "p" + (nextSlotSeq++),
-            slot: slot,
-            color: COLORS[slot].hex,
-            colorName: COLORS[slot].name,
+            slot: -1,
+            confirmed: false,
+            firstSeen: now,
             kp: kp.map(function (p) { return { x: p.x, y: p.y, v: p.v }; }),
-            joinedAt: now,
-            isNew: true
+            target: kp.map(function (p) { return { x: p.x, y: p.y, v: p.v }; }),
+            filt: kp.map(function (p) { return { x: { v: p.x, d: 0 }, y: { v: p.y, d: 0 } }; }),
+            isNew: false
           };
-          players.push(best);
+          tracks.push(best);
         } else {
           continue;
         }
         used[best.id] = true;
         best.lastSeen = now;
-        best.centre = faceCentre(best.kp) || c;
-        var sh = best.kp[11], sr = best.kp[12];
+        best.centre = faceCentre(best.target) || c;
+        var sh = best.target[11], sr = best.target[12];
         var width = Math.hypot(sh.x - sr.x, sh.y - sr.y);
-        best.size = Math.max(24, Math.min(canvas.clientHeight * 0.3, width || canvas.clientHeight * 0.12));
+        var size = Math.max(24, Math.min(ch * 0.3, width || ch * 0.12));
+        best.size = best.size ? best.size + (size - best.size) * 0.2 : size;
+        if (!best.confirmed && now - best.firstSeen >= CONFIRM_MS) {
+          best.confirmed = true;
+          best.isNew = true;
+          best.joinedAt = now;
+          best.slot = freeSlot();
+          best.color = COLORS[best.slot].hex;
+          best.colorName = COLORS[best.slot].name;
+        }
       }
-      tracker.players = players.filter(function (p) { return now - p.lastSeen < LOST_AFTER_MS; });
+      tracks = tracks.filter(function (p) { return now - p.lastSeen < LOST_AFTER_MS; });
+      tracker.players = tracks.filter(function (p) { return p.confirmed; });
       tracker.players.sort(function (a, b) { return a.slot - b.slot; });
+    }
+
+    /**
+     * Eases the drawn landmarks of every track towards their filtered
+     * targets, so 30 fps detections draw smoothly at the display rate.
+     *
+     * @param {number} now Time [ms].
+     */
+    function ease(now) {
+      var dt = lastFrameNow ? Math.min(100, now - lastFrameNow) : 16;
+      lastFrameNow = now;
+      var k = 1 - Math.exp(-dt / EASE_MS);
+      for (var t = 0; t < tracks.length; t++) {
+        var p = tracks[t];
+        for (var i = 0; i < NUM_LANDMARKS; i++) {
+          p.kp[i].x += (p.target[i].x - p.kp[i].x) * k;
+          p.kp[i].y += (p.target[i].y - p.kp[i].y) * k;
+        }
+      }
     }
 
     /**
@@ -827,7 +904,7 @@
      */
     function freeSlot() {
       for (var s = 0; s < COLORS.length; s++) {
-        var taken = tracker.players.some(function (p) { return p.slot === s; });
+        var taken = tracks.some(function (p) { return p.confirmed && p.slot === s; });
         if (!taken) { return s; }
       }
       return 0;
@@ -840,9 +917,10 @@
      * @param {number} now Time [ms] (requestAnimationFrame timestamp).
      */
     function update(now) {
-      if (tracker.demo) { assign(demoPoses(now), now); return; }
+      if (tracker.demo) { assign(demoPoses(now), now); ease(now); return; }
       if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) {
         assign([], now);
+        ease(now);
         return;
       }
       lastVideoTime = video.currentTime;
@@ -855,6 +933,7 @@
         return;
       }
       assign(toCanvas(result.landmarks || []), now);
+      ease(now);
     }
 
     return tracker;

@@ -64,6 +64,7 @@
     canvas: canvas,
     camera: params.get("cam") || savedCamera || "wide",
     maxPlayers: 6,
+    model: params.get("model") || "full",
     mirror: savedMirror === "1" ? true : (savedMirror === "0" ? false : null),
     bodyScale: parseFloat(params.get("scale")) || BODY_SCALE,
     demo: parseInt(params.get("demo"), 10) || 0,
@@ -111,7 +112,7 @@
     } else if (id === "mirror") {
       tracker.mirror = !tracker.isMirrored();
       try { global.localStorage.setItem(MIRROR_KEY, tracker.mirror ? "1" : "0"); } catch (e) { /* storage unavailable */ }
-      tracker.players = [];
+      tracker.reset();
       updateCameraLabel();
     } else if (id === "menu") {
       setState("lobby");

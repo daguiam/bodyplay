@@ -14,7 +14,7 @@ Mounted in Jogos TV as a git submodule at `app/games/bodyplay`.
 shared/
 ├── body/bodytrack.js       # Camera (front/back/ultra-wide) + 1–6 person pose tracking, player colours, blob avatars
 ├── body/hoverbuttons.js    # Hand-dwell menu buttons and flat icons
-└── vendor/mediapipe-1.5.0/ # @mediapipe/tasks-vision 1.5.0 bundle + wasm, pose_landmarker_lite model (Apache-2.0)
+└── vendor/mediapipe-1.5.0/ # @mediapipe/tasks-vision 1.5.0 bundle + wasm, pose_landmarker_full and _lite models (Apache-2.0)
 bubblepop/                  # Bubble Pop game (index.html, style.css, js/, logo.svg, CHANGELOG.md)
 ```
 
