@@ -2,6 +2,12 @@
 
 All notable changes to **Bubble Pop** are documented here.
 
+## [0.6.0] - 2026-12-21
+- Calmer play for small kids: far fewer falling objects (about 0.5 to 1.1 per second, capped at 4 plus the number of players), slower floaty fall with a soft sway.
+- One balloon (two with 4 or more players), slower and floatier with softer bounces, rare gentle hops and softer kicks.
+- Smaller, fewer, slower particles and score texts; no expanding rings; pop sounds limited to about 6 per second.
+- Round lasts 75 s.
+
 ## [0.5.0] - 2026-12-21
 - Falling objects (apple, candy, strawberry, cherries, donut, golden star worth 3) replace the rising bubbles; catch them with head or hands, they splat on the floor otherwise.
 - Bouncy balloons jump around on their own, never pop and give 2 points when kicked by a head or hand.

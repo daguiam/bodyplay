@@ -1,10 +1,11 @@
 /**
  * @file main.js
- * @description Bubble Pop: a body-controlled kids' game. Fruit, candy and
- * stars fall from the top and players catch them with their head or hands,
- * seen by the phone camera; each player is a head blob with two open-hand
- * blobs. Bouncy air-filled balloons jump around the screen and score when
- * kicked.
+ * @description Bubble Pop: a calm, body-controlled kids' game. Fruit, candy
+ * and stars drift down slowly from the top, swaying like leaves, and players
+ * catch them with their head or hands, seen by the phone camera; each player
+ * is a head blob with two open-hand blobs. One or two slow, floaty air-filled
+ * balloons hop gently around the screen and score when kicked. Effects are
+ * small and sound rate is limited.
  *
  * The body is the main interface: players join by stepping into view (each
  * gets a colour), and menus are chosen by holding a hand blob over a big button;
@@ -13,10 +14,11 @@
  *
  * Main components:
  * - Game states: "loading", "lobby", "countdown", "play", "results", "error".
- * - Falling objects: spawning, gravity and sway, hit tests (+1, golden star
- *   +3), floor splat, burst particles.
- * - Balloons: never leave the screen; gravity, elastic bounces, random hops;
- *   a head or hand touch kicks them away for +2 points.
+ * - Falling objects: sparse spawning, gentle gravity with terminal speed and
+ *   sway, hit tests (+1, golden star +3), floor splat, small burst particles.
+ * - Balloons: never leave the screen; light gravity, air drag, soft bounces,
+ *   rare gentle hops; a head or hand touch nudges them away for +2 points.
+ * - Rate-limited pop sounds (`playPop`).
  * - Camera background on/off (button in the lobby, `?bg=0|1`).
  * - Lobby, HUD and results screens with `HoverButtons` menus.
  * - Camera choice (front, back, back ultra-wide) saved in `localStorage`.
@@ -25,7 +27,8 @@
   "use strict";
 
   var Audio = global.BubblePop.Audio;
-  var ROUND_MS = 60000;
+  var ROUND_MS = 75000;
+  var POP_GAP_MS = 160;
   var COUNTDOWN_MS = 3000;
   var CAMERA_KEY = "jogostv_bubblepop_camera_v1";
   var MIRROR_KEY = "jogostv_bubblepop_mirror_v1";
@@ -58,6 +61,7 @@
   var scores = [0, 0, 0, 0, 0, 0];
   var spawnAcc = 0;
   var noteIdx = 0;
+  var lastPopAt = -1000;
   var lastCountdown = -1;
   var wakeLock = null;
 
@@ -212,7 +216,7 @@
   function spawnObject(elapsed) {
     var kind = Math.random() < 0.08 ? "star" : OBJECT_KINDS[Math.floor(Math.random() * (OBJECT_KINDS.length - 1))];
     var r = (kind === "star" ? 44 : 30 + Math.random() * 24) * U;
-    var speed = (60 + Math.random() * 50 + elapsed / ROUND_MS * 60) * U;
+    var speed = (25 + Math.random() * 20 + elapsed / ROUND_MS * 15) * U;
     var x = r, bestGap = -1;
     for (var c = 0; c < 6; c++) {
       var cand = r + Math.random() * (W - 2 * r);
@@ -229,11 +233,23 @@
       vy: speed,
       phase: Math.random() * Math.PI * 2,
       rot: (Math.random() - 0.5) * 0.6,
-      spin: (Math.random() - 0.5) * 1.2,
+      spin: (Math.random() - 0.5) * 0.5,
       kind: kind,
       golden: kind === "star",
       splat: 0
     });
+  }
+
+  /**
+   * Plays a pop sound unless one played less than `POP_GAP_MS` ago.
+   *
+   * @param {number} note Note index 0..7.
+   * @param {boolean} golden Whether to play the golden variant.
+   */
+  function playPop(note, golden) {
+    if (lastNow - lastPopAt < POP_GAP_MS) { return; }
+    lastPopAt = lastNow;
+    Audio.pop(note, golden);
   }
 
   /**
@@ -245,15 +261,14 @@
   function catchObject(b, player) {
     var pts = b.golden ? 3 : 1;
     scores[player.slot] += pts;
-    Audio.pop(noteIdx, b.golden);
+    playPop(noteIdx, b.golden);
     noteIdx = (noteIdx + 1 + Math.floor(Math.random() * 2)) % 8;
     var col = OBJECT_COLORS[b.kind];
-    for (var i = 0; i < 10; i++) {
-      var a = (i / 10) * Math.PI * 2 + Math.random() * 0.4;
-      var sp = (200 + Math.random() * 260) * U;
-      particles.push({ x: b.x, y: b.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: b.r * (0.12 + Math.random() * 0.1), color: col, life: 1 });
+    for (var i = 0; i < 5; i++) {
+      var a = (i / 5) * Math.PI * 2 + Math.random() * 0.4;
+      var sp = (70 + Math.random() * 80) * U;
+      particles.push({ x: b.x, y: b.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: b.r * (0.07 + Math.random() * 0.06), color: col, life: 1 });
     }
-    particles.push({ ring: true, x: b.x, y: b.y, r: b.r, color: player.color, life: 1 });
     floaters.push({ x: b.x, y: b.y, text: "+" + pts, color: player.color, life: 1 });
   }
 
@@ -265,9 +280,11 @@
    */
   function updatePlay(dt, elapsed) {
     var s = dt / 1000;
-    var rate = 1.1 + (elapsed / ROUND_MS) * 1.4 + tracker.players.length * 0.3;
-    spawnAcc += rate * s;
-    while (spawnAcc >= 1) { spawnAcc -= 1; spawnObject(elapsed); }
+    var rate = Math.min(1.1, 0.5 + (elapsed / ROUND_MS) * 0.6) + tracker.players.length * 0.05;
+    var maxObjects = 4 + tracker.players.length;
+    var falling = objects.filter(function (o) { return o.splat === 0; }).length;
+    spawnAcc = Math.min(spawnAcc + rate * s, 1);
+    if (spawnAcc >= 1 && falling < maxObjects) { spawnAcc -= 1; spawnObject(elapsed); }
 
     var limbs = [];
     tracker.players.forEach(function (p) {
@@ -284,10 +301,10 @@
         if (b.splat > 0.7) { objects.splice(i, 1); }
         continue;
       }
-      b.phase += s * 2;
-      b.vy += 90 * U * s;
+      b.phase += s * 1.1;
+      b.vy = Math.min(b.vy + 40 * U * s, 60 * U);
       b.y += b.vy * s;
-      b.x += Math.sin(b.phase) * 30 * U * s;
+      b.x = Math.max(b.r, Math.min(W - b.r, b.x + Math.sin(b.phase) * 45 * U * s));
       b.rot += b.spin * s;
       var hit = null;
       for (var j = 0; j < limbs.length; j++) {
@@ -302,27 +319,27 @@
   }
 
   /**
-   * Spawns, moves and resolves bouncy balloons: light gravity, elastic
-   * bounces off floor, walls and ceiling, occasional random hops, and a
-   * strong kick (+2 points) when a head or hand touches them.
+   * Spawns, moves and resolves floaty balloons: light gravity, air drag,
+   * soft bounces off floor, walls and ceiling, rare gentle hops, and a soft
+   * kick (+2 points) when a head or hand touches them.
    *
    * @param {number} s Frame time [s].
    * @param {Array<{x:number,y:number,r:number,player:Object}>} limbs Contact points [px].
    */
   function updateBalloons(s, limbs) {
-    var maxBalloons = Math.min(4, 2 + Math.floor(tracker.players.length / 2));
+    var maxBalloons = tracker.players.length >= 4 ? 2 : 1;
     balloonAcc += s;
     if (balloonAcc > 1.2 && balloons.length < maxBalloons) {
       balloonAcc = 0;
       var r0 = 72 * U;
       balloons.push({
-        x: r0 + Math.random() * (W - 2 * r0), y: r0, vx: (Math.random() - 0.5) * 400 * U, vy: 0, r: r0, age: 0,
+        x: r0 + Math.random() * (W - 2 * r0), y: r0, vx: (Math.random() - 0.5) * 120 * U, vy: 0, r: r0, age: 0,
         color: BUBBLE_COLORS[Math.floor(Math.random() * BUBBLE_COLORS.length)], toucher: null, cool: 0,
-        squash: 0, hop: 1 + Math.random() * 1.5
+        squash: 0, hop: 3 + Math.random() * 3
       });
     }
     var floor = H - 12 * U;
-    var maxSpeed = 1800 * U;
+    var maxSpeed = 700 * U;
     for (var i = 0; i < balloons.length; i++) {
       var b = balloons[i];
       b.age += s;
@@ -330,38 +347,39 @@
       b.squash = Math.max(0, b.squash - s * 4);
       b.hop -= s;
       if (b.hop <= 0) {
-        b.hop = 1.2 + Math.random() * 1.8;
-        b.vy = -(700 + Math.random() * 500) * U;
-        b.vx += (Math.random() - 0.5) * 700 * U;
+        b.hop = 4 + Math.random() * 4;
+        b.vy = -(260 + Math.random() * 120) * U;
+        b.vx += (Math.random() - 0.5) * 200 * U;
       }
-      b.vy += 650 * U * s;
-      b.vx *= Math.max(0, 1 - 0.15 * s);
+      b.vy += 200 * U * s;
+      b.vx *= Math.max(0, 1 - 0.6 * s);
+      b.vy *= Math.max(0, 1 - 0.5 * s);
       b.x += b.vx * s; b.y += b.vy * s;
       for (var j = 0; j < limbs.length && b.cool === 0; j++) {
         var l = limbs[j];
         var dx = b.x - l.x, dy = b.y - l.y, d = Math.hypot(dx, dy) || 1;
         if (d < b.r + l.r) {
-          b.vx = dx / d * 1100 * U;
-          b.vy = dy / d * 1100 * U - 250 * U;
+          b.vx = dx / d * 550 * U;
+          b.vy = dy / d * 550 * U - 120 * U;
           b.x = l.x + dx / d * (b.r + l.r);
           b.y = l.y + dy / d * (b.r + l.r);
           b.toucher = l.player;
-          b.cool = 0.35;
+          b.cool = 0.5;
           b.squash = 1;
           scores[l.player.slot] += 2;
-          Audio.pop(0, false);
+          playPop(0, false);
           floaters.push({ x: b.x, y: b.y - b.r, text: "+2", color: l.player.color, life: 1 });
         }
       }
       var sp = Math.hypot(b.vx, b.vy);
       if (sp > maxSpeed) { b.vx *= maxSpeed / sp; b.vy *= maxSpeed / sp; }
-      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.85; b.squash = Math.max(b.squash, 0.5); }
-      if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.85; b.squash = Math.max(b.squash, 0.5); }
-      if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy) * 0.85; b.squash = Math.max(b.squash, 0.5); }
+      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.6; b.squash = Math.max(b.squash, 0.5); }
+      if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.6; b.squash = Math.max(b.squash, 0.5); }
+      if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy) * 0.6; b.squash = Math.max(b.squash, 0.5); }
       if (b.y > floor - b.r) {
         b.y = floor - b.r;
-        b.vy = -Math.abs(b.vy) * 0.85;
-        if (Math.abs(b.vy) > 200 * U) { b.squash = Math.max(b.squash, 0.6); }
+        b.vy = -Math.abs(b.vy) * 0.6;
+        if (Math.abs(b.vy) > 120 * U) { b.squash = Math.max(b.squash, 0.6); }
       }
     }
   }
@@ -406,18 +424,17 @@
   }
 
   /**
-   * Advances particles and floating score texts.
+   * Advances small particles and slow floating score texts.
    *
    * @param {number} s Frame time [s].
    */
   function updateEffects(s) {
     particles.forEach(function (p) {
-      p.life -= s * (p.ring ? 2.5 : 1.8);
-      if (p.ring) { p.r += 260 * U * s; return; }
-      p.x += p.vx * s; p.y += p.vy * s; p.vy += 600 * U * s;
+      p.life -= s * 1.4;
+      p.x += p.vx * s; p.y += p.vy * s; p.vy += 120 * U * s;
     });
     particles = particles.filter(function (p) { return p.life > 0; });
-    floaters.forEach(function (f) { f.life -= s * 1.2; f.y -= 120 * U * s; });
+    floaters.forEach(function (f) { f.life -= s * 0.8; f.y -= 45 * U * s; });
     floaters = floaters.filter(function (f) { return f.life > 0; });
   }
 
@@ -586,27 +603,19 @@
     }
   }
 
-  /** Draws pop particles, rings and floating score texts. */
+  /** Draws small pop particles and floating score texts. */
   function drawEffects() {
     particles.forEach(function (p) {
       ctx.globalAlpha = Math.max(0, p.life);
-      if (p.ring) {
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = 8 * U;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
     });
     ctx.globalAlpha = 1;
     floaters.forEach(function (f) {
       ctx.globalAlpha = Math.max(0, f.life);
-      text(f.text, f.x, f.y, 70 * U, f.color, "#FFFFFF");
+      text(f.text, f.x, f.y, 44 * U, f.color, "#FFFFFF");
     });
     ctx.globalAlpha = 1;
   }

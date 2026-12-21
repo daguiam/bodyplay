@@ -1,11 +1,11 @@
 /**
  * @file picker.js
- * @description BodyPlay game picker: six big game tiles chosen by holding a
+ * @description BodyPlay game picker: nine big game tiles chosen by holding a
  * hand blob over a tile or by tapping it, with the players drawn as head and
  * hand blobs over the washed-out camera image.
  *
  * Main components:
- * - `HoverButtons` set holding the home button and the six tiles (card and
+ * - `HoverButtons` set holding the home button and the nine tiles (card and
  *   dwell fill drawn by `HoverButtons`, pictograms and names drawn here).
  * - `PICTOGRAMS`: one canvas drawing function per game.
  * - Camera and mirror choices read from `localStorage`; the camera image can
@@ -24,12 +24,15 @@
   var BODY_SCALE = 0.6;
   var HOME_URL = "../../index.html";
   var GAMES = [
+    { id: "eggcarry", label: "Egg Carry", color: "#FF6FB5" },
+    { id: "butterfly", label: "Butterfly", color: "#FFC233" },
+    { id: "stretcher", label: "Team Stretcher", color: "#2BC48A" },
     { id: "bubblepop", label: "Bubble Pop", color: "#1FB5FF" },
     { id: "freezedance", label: "Freeze Dance", color: "#7C5CFF" },
-    { id: "copyshape", label: "Copy the Shape", color: "#2BC48A" },
-    { id: "walldodge", label: "Wall Dodge", color: "#FF8A3D" },
+    { id: "copyshape", label: "Copy the Shape", color: "#FF8A3D" },
+    { id: "walldodge", label: "Wall Dodge", color: "#2BC48A" },
     { id: "monsters", label: "Mirror Monsters", color: "#FF5A5F" },
-    { id: "jumprace", label: "Jump Race", color: "#FFC233" }
+    { id: "jumprace", label: "Jump Race", color: "#1FB5FF" }
   ];
 
   var canvas = document.getElementById("game-canvas");
@@ -99,13 +102,13 @@
     layout();
   }
 
-  /** Positions the home button in the top strip and the 3x2 tile grid below it. */
+  /** Positions the home button in the top strip and the 3x3 tile grid below it. */
   function layout() {
-    var strip = 130 * U, margin = 90 * U, gap = 40 * U, bottom = 50 * U;
+    var strip = 120 * U, margin = 90 * U, gap = 28 * U, bottom = 36 * U;
     var home = 100 * U;
     var tileW = (W - 2 * margin - 2 * gap) / 3;
-    var tileH = (H - strip - bottom - gap) / 2;
-    var rects = [{ x: margin, y: (strip - home) / 2 + 6 * U, w: home, h: home }];
+    var tileH = (H - strip - bottom - 2 * gap) / 3;
+    var rects = [{ x: margin, y: (strip - home) / 2 + 4 * U, w: home, h: home }];
     for (var i = 0; i < GAMES.length; i++) {
       rects.push({
         x: margin + (i % 3) * (tileW + gap),
@@ -195,6 +198,60 @@
 
   /** Pictogram drawing functions, `(cx, cy, s)` with the centre and the box size [px]. */
   var PICTOGRAMS = {
+    eggcarry: function (cx, cy, s) {
+      ctx.fillStyle = "#FF8A3D";
+      ctx.beginPath(); ctx.ellipse(cx, cy + s * 0.38, s * 0.42, s * 0.12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#B5651D"; ctx.lineWidth = s * 0.03; ctx.lineCap = "round";
+      line([cx - s * 0.3, cy + s * 0.36, cx - s * 0.1, cy + s * 0.42]);
+      line([cx + s * 0.3, cy + s * 0.36, cx + s * 0.1, cy + s * 0.42]);
+      ctx.fillStyle = "#7C5CFF";
+      ctx.beginPath(); ctx.ellipse(cx - s * 0.2, cy + s * 0.02, s * 0.15, s * 0.11, 0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + s * 0.2, cy + s * 0.02, s * 0.15, s * 0.11, -0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#FFFFFF"; ctx.strokeStyle = INK; ctx.lineWidth = s * 0.035;
+      ctx.beginPath(); ctx.ellipse(cx, cy - s * 0.13, s * 0.16, s * 0.21, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      disc(cx - s * 0.05, cy - s * 0.2, s * 0.03, "#FFC233");
+      disc(cx + s * 0.06, cy - s * 0.08, s * 0.025, "#FF5A5F");
+    },
+    butterfly: function (cx, cy, s) {
+      ctx.fillStyle = "#1FB5FF";
+      ctx.beginPath(); ctx.ellipse(cx, cy + s * 0.34, s * 0.3, s * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx - s * 0.26, cy + s * 0.3, s * 0.1, s * 0.07, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#FF5A5F";
+      ctx.beginPath(); ctx.ellipse(cx - s * 0.2, cy - s * 0.12, s * 0.2, s * 0.26, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + s * 0.2, cy - s * 0.12, s * 0.2, s * 0.26, 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#7C5CFF";
+      ctx.beginPath(); ctx.ellipse(cx - s * 0.14, cy + s * 0.14, s * 0.12, s * 0.15, 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + s * 0.14, cy + s * 0.14, s * 0.12, s * 0.15, -0.5, 0, Math.PI * 2); ctx.fill();
+      disc(cx - s * 0.22, cy - s * 0.14, s * 0.06, "#FFFFFF");
+      disc(cx + s * 0.22, cy - s * 0.14, s * 0.06, "#FFFFFF");
+      ctx.fillStyle = INK;
+      ctx.beginPath(); ctx.ellipse(cx, cy, s * 0.04, s * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = INK; ctx.lineWidth = s * 0.025; ctx.lineCap = "round";
+      line([cx - s * 0.01, cy - s * 0.2, cx - s * 0.1, cy - s * 0.4]);
+      line([cx + s * 0.01, cy - s * 0.2, cx + s * 0.1, cy - s * 0.4]);
+    },
+    stretcher: function (cx, cy, s) {
+      ctx.fillStyle = "#FF5A5F";
+      disc(cx - s * 0.4, cy + s * 0.12, s * 0.13, "#FF5A5F");
+      disc(cx + s * 0.4, cy + s * 0.12, s * 0.13, "#7C5CFF");
+      disc(cx - s * 0.4, cy + s * 0.37, s * 0.1, "#FF5A5F");
+      disc(cx + s * 0.4, cy + s * 0.37, s * 0.1, "#7C5CFF");
+      ctx.strokeStyle = INK; ctx.lineWidth = s * 0.06; ctx.lineCap = "round";
+      line([cx - s * 0.4, cy + s * 0.12, cx + s * 0.4, cy + s * 0.12]);
+      ctx.fillStyle = "#FFC233";
+      ctx.beginPath(); ctx.ellipse(cx, cy - s * 0.04, s * 0.22, s * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+      disc(cx - s * 0.2, cy - s * 0.1, s * 0.11, "#FFC233");
+      disc(cx - s * 0.28, cy - s * 0.2, s * 0.04, "#FFC233");
+      disc(cx - s * 0.13, cy - s * 0.21, s * 0.04, "#FFC233");
+      ctx.strokeStyle = INK; ctx.lineWidth = s * 0.02;
+      line([cx - s * 0.26, cy - s * 0.1, cx - s * 0.2, cy - s * 0.08]);
+      line([cx - s * 0.16, cy - s * 0.11, cx - s * 0.1, cy - s * 0.09]);
+      ctx.fillStyle = INK; ctx.font = "900 " + Math.round(s * 0.2) + "px " + FONT;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("z", cx + s * 0.18, cy - s * 0.27);
+      ctx.font = "900 " + Math.round(s * 0.14) + "px " + FONT;
+      ctx.fillText("z", cx + s * 0.32, cy - s * 0.4);
+    },
     bubblepop: function (cx, cy, s) {
       disc(cx - s * 0.05, cy + s * 0.08, s * 0.3, "#FFFFFF");
       disc(cx - s * 0.05, cy + s * 0.08, s * 0.25, "#1FB5FF");
@@ -283,13 +340,13 @@
       var w = b.w * grow, h = b.h * grow;
       var x = b.x - (w - b.w) / 2, y = b.y - (h - b.h) / 2;
       ctx.save();
-      PICTOGRAMS[g.id](x + w / 2, y + h * 0.4, Math.min(w * 0.6, h * 0.58));
+      PICTOGRAMS[g.id](x + w / 2, y + h * 0.42, Math.min(w * 0.5, h * 0.62));
       ctx.restore();
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = b.progress > 0.9 ? "#FFFFFF" : INK;
-      ctx.font = "900 " + Math.round(Math.min(w * 0.09, h * 0.12)) + "px " + FONT;
-      ctx.fillText(g.label, x + w / 2, y + h * 0.84);
+      ctx.font = "900 " + Math.round(Math.min(w * 0.085, h * 0.15)) + "px " + FONT;
+      ctx.fillText(g.label, x + w / 2, y + h * 0.86);
     });
   }
 
@@ -301,9 +358,9 @@
     ctx.lineJoin = "round";
     ctx.lineWidth = 14 * U;
     ctx.strokeStyle = "#FFFFFF";
-    ctx.strokeText("BodyPlay", W / 2, 70 * U);
+    ctx.strokeText("BodyPlay", W / 2, 64 * U);
     ctx.fillStyle = "#FF5A5F";
-    ctx.fillText("BodyPlay", W / 2, 70 * U);
+    ctx.fillText("BodyPlay", W / 2, 64 * U);
   }
 
   /**
