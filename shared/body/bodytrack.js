@@ -6,7 +6,7 @@
  * Opens the front, back or back ultra-wide camera, runs the self-hosted
  * MediaPipe Pose Landmarker (up to 6 people) on every new video frame, keeps a
  * stable player slot and colour per person, smooths the landmarks and maps them
- * to canvas pixels (cover fit, mirrored for the front camera). All inference
+ * to canvas pixels (cover fit, optionally mirrored). All inference
  * runs on the device; no frames are stored or sent anywhere.
  *
  * Main components:
@@ -18,6 +18,10 @@
  * - `BodyTrack.drawSkeleton(ctx, player, alpha)`: flat stick-figure avatar.
  * - `BodyTrack.drawBlob(ctx, player, alpha)`: flat blob character with
  *   floating blob hands and feet.
+ * - `BodyTrack.headPoint(player)` / `drawHeadBlob(ctx, player, alpha)`: the
+ *   head as a blob character with a face.
+ * - `BodyTrack.drawHandBlobs(ctx, player, alpha)`: open-hand blobs (palm and
+ *   fingers) pointing along each forearm.
  * - Demo mode (`demo: true`): two synthetic dancers plus the mouse as a hand,
  *   for testing on a computer without a camera.
  */
@@ -119,6 +123,17 @@
    */
   function torsoCentre(kp) {
     return meanPoint(kp, [11, 12, 23, 24]) || meanPoint(kp, [0]);
+  }
+
+  /**
+   * Returns the face centre of a landmark set (nose and eyes), falling back
+   * to the torso centre; used to keep each player matched to the same person.
+   *
+   * @param {Array<{x:number,y:number,v:number}>} kp Landmarks [px].
+   * @returns {{x:number,y:number}|null} Centre point [px].
+   */
+  function faceCentre(kp) {
+    return meanPoint(kp, [0, 2, 5]) || torsoCentre(kp);
   }
 
   /**
@@ -341,6 +356,117 @@
   }
 
   /**
+   * Returns the head contact point of a player, sized as the head blob.
+   *
+   * @param {Object} player Tracked player.
+   * @returns {{x:number,y:number,r:number}|null} Head centre and radius [px],
+   *   or null when the head is not visible.
+   */
+  function headPoint(player) {
+    var hd = meanPoint(player.kp, [0, 2, 5]) || meanPoint(player.kp, [7, 8]);
+    return hd ? { x: hd.x, y: hd.y, r: player.size * 0.7 } : null;
+  }
+
+  /**
+   * Draws a player as one flat wobbly blob with a face, following the head.
+   *
+   * @param {CanvasRenderingContext2D} ctx Target context (canvas px).
+   * @param {Object} player Tracked player.
+   * @param {number} alpha Opacity 0..1.
+   * @example
+   *   tracker.players.forEach(function (p) { BodyTrack.drawHeadBlob(ctx, p, 1); });
+   */
+  function drawHeadBlob(ctx, player, alpha) {
+    var h = headPoint(player);
+    if (!h) { return; }
+    var t = performance.now() / 1000;
+    var r = h.r;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = player.color;
+    blobPath(ctx, h.x, h.y, r, r * 0.95, t, player.slot * 1.7);
+    ctx.fill();
+    ctx.lineWidth = Math.max(4, r * 0.08);
+    ctx.strokeStyle = "#FFFFFF";
+    ctx.stroke();
+    ctx.fillStyle = shade(player.color, 0.3);
+    ctx.beginPath();
+    ctx.ellipse(h.x, h.y + r * 0.45, r * 0.45, r * 0.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    var blink = (Math.sin(t * 0.9 + player.slot) > 0.985) ? 0.15 : 1;
+    for (var e = -1; e <= 1; e += 2) {
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.ellipse(h.x + e * r * 0.33, h.y - r * 0.15, r * 0.22, r * 0.25 * blink, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#2B2D42";
+      ctx.beginPath();
+      ctx.arc(h.x + e * r * 0.33 + r * 0.04, h.y - r * 0.12, r * 0.11 * blink, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = "rgba(255,111,181,0.55)";
+    ctx.beginPath();
+    ctx.arc(h.x - r * 0.58, h.y + r * 0.18, r * 0.13, 0, Math.PI * 2);
+    ctx.arc(h.x + r * 0.58, h.y + r * 0.18, r * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#2B2D42";
+    ctx.lineWidth = Math.max(3, r * 0.08);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(h.x, h.y + r * 0.12, r * 0.22, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /**
+   * Draws a player's hands as flat open-hand blobs (palm, four fingers and a
+   * thumb) pointing from the elbow towards the hand.
+   *
+   * @param {CanvasRenderingContext2D} ctx Target context (canvas px).
+   * @param {Object} player Tracked player.
+   * @param {number} alpha Opacity 0..1.
+   * @example
+   *   BodyTrack.drawHandBlobs(ctx, player, 1); BodyTrack.drawHeadBlob(ctx, player, 1);
+   */
+  function drawHandBlobs(ctx, player, alpha) {
+    var kp = player.kp;
+    var sides = [[13, [15, 17, 19, 21], -1], [14, [16, 18, 20, 22], 1]];
+    var t = performance.now() / 1000;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    for (var i = 0; i < sides.length; i++) {
+      var hand = meanPoint(kp, sides[i][1]);
+      if (!hand) { continue; }
+      var elbow = kp[sides[i][0]];
+      var ang = elbow.v >= MIN_VISIBILITY ? Math.atan2(hand.y - elbow.y, hand.x - elbow.x) : -Math.PI / 2;
+      var r = player.size * 0.4;
+      ctx.save();
+      ctx.translate(hand.x, hand.y);
+      ctx.rotate(ang + Math.PI / 2);
+      ctx.fillStyle = shade(player.color, -0.12);
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = Math.max(3, r * 0.14);
+      ctx.beginPath();
+      for (var f = 0; f < 4; f++) {
+        var fx = (f - 1.5) * r * 0.42;
+        var len = r * (f === 1 || f === 2 ? 1.0 : 0.85) + Math.sin(t * 6 + f) * r * 0.04;
+        ctx.moveTo(fx + r * 0.17, -r * 0.3);
+        ctx.arc(fx, -r * 0.3 - len, r * 0.17, 0, Math.PI, true);
+        ctx.lineTo(fx - r * 0.17, -r * 0.3);
+      }
+      var tx = sides[i][2] * r * 0.85;
+      ctx.moveTo(tx, r * 0.05);
+      ctx.arc(tx + sides[i][2] * r * 0.35, -r * 0.35, r * 0.17, 0, Math.PI * 2);
+      ctx.moveTo(r * 0.8, 0);
+      ctx.arc(0, 0, r * 0.8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /**
    * Creates a body tracker bound to a canvas.
    *
    * @param {Object} options Tracker options.
@@ -351,6 +477,8 @@
    * @param {number} [options.bodyScale=1] Avatar size factor: each body is
    *   shrunk about its torso centre while its position still spans the whole
    *   screen, so players look smaller and must move to reach the edges.
+   * @param {boolean|null} [options.mirror=null] Mirror the image and poses
+   *   left-right; null mirrors only the front camera.
    * @param {number} [options.demo=0] Number of synthetic dancers instead of a
    *   camera (0 = real camera).
    * @param {function(string, string)} [options.onStatus] Called with
@@ -379,6 +507,8 @@
       hasUltraWide: false,
       status: "loading",
       demo: demoCount > 0,
+      mirror: typeof options.mirror === "boolean" ? options.mirror : null,
+      isMirrored: isMirrored,
       video: video,
       start: start,
       setCamera: setCamera,
@@ -515,6 +645,16 @@
     }
 
     /**
+     * Returns whether the image and poses are shown mirrored: `tracker.mirror`
+     * when set, otherwise true only for the front camera.
+     *
+     * @returns {boolean} Mirrored.
+     */
+    function isMirrored() {
+      return typeof tracker.mirror === "boolean" ? tracker.mirror : tracker.cameraMode === "front";
+    }
+
+    /**
      * Returns the cover-fit mapping from video pixels to canvas CSS pixels.
      *
      * @returns {{sx:number, ox:number, oy:number, vw:number, vh:number, mirror:boolean}|null}
@@ -524,11 +664,11 @@
       if (!vw || !vh) { return null; }
       var cw = canvas.clientWidth, ch = canvas.clientHeight;
       var s = Math.max(cw / vw, ch / vh);
-      return { sx: s, ox: (cw - vw * s) / 2, oy: (ch - vh * s) / 2, vw: vw, vh: vh, mirror: tracker.cameraMode === "front" };
+      return { sx: s, ox: (cw - vw * s) / 2, oy: (ch - vh * s) / 2, vw: vw, vh: vh, mirror: isMirrored() };
     }
 
     /**
-     * Draws the camera image covering the canvas (mirrored for the front camera).
+     * Draws the camera image covering the canvas (mirrored when `isMirrored()`).
      *
      * @param {CanvasRenderingContext2D} ctx Context in canvas CSS pixels.
      * @param {number} alpha Opacity 0..1.
@@ -624,7 +764,7 @@
     }
 
     /**
-     * Matches new poses to known players (nearest torso centre), smooths
+     * Matches new poses to known players (nearest face centre), smooths
      * landmarks, adds new players in free colour slots and drops lost ones.
      *
      * @param {Array<Array<{x:number,y:number,v:number}>>} poses Poses in canvas px.
@@ -638,7 +778,7 @@
       for (i = 0; i < players.length; i++) { players[i].isNew = false; }
       for (j = 0; j < poses.length; j++) {
         var kp = poses[j];
-        var c = torsoCentre(kp);
+        var c = faceCentre(kp);
         if (!c) { continue; }
         var best = null, bestD = MATCH_DISTANCE * cw;
         for (i = 0; i < players.length; i++) {
@@ -671,7 +811,7 @@
         }
         used[best.id] = true;
         best.lastSeen = now;
-        best.centre = torsoCentre(best.kp) || c;
+        best.centre = faceCentre(best.kp) || c;
         var sh = best.kp[11], sr = best.kp[12];
         var width = Math.hypot(sh.x - sr.x, sh.y - sr.y);
         best.size = Math.max(24, Math.min(canvas.clientHeight * 0.3, width || canvas.clientHeight * 0.12));
@@ -727,6 +867,9 @@
     limbPoints: limbPoints,
     handPoints: handPoints,
     drawSkeleton: drawSkeleton,
-    drawBlob: drawBlob
+    drawBlob: drawBlob,
+    headPoint: headPoint,
+    drawHeadBlob: drawHeadBlob,
+    drawHandBlobs: drawHandBlobs
   };
 })(window);

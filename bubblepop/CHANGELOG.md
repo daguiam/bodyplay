@@ -2,6 +2,11 @@
 
 All notable changes to **Bubble Pop** are documented here.
 
+## [0.3.0] - 2026-12-21
+- Head and hands: each player is a head blob with a face plus two open-hand blobs (`BodyTrack.drawHeadBlob`, `drawHandBlobs`, `headPoint`); no body or feet. Head and hands pop bubbles and push balloons; menu buttons are chosen with a hand (so a head does not start a game by accident) or by tap/click.
+- Players are matched frame to frame by their face (nose and eyes) so each blob stays with the same person.
+- Mirror button in the lobby (✓ / ✕ badge) flips the camera image and poses left-right for any camera; saved between sessions (`?mirror=1|0`).
+
 ## [0.2.1] - 2026-12-21
 - Menu buttons can also be tapped or clicked (hand-hover still works).
 

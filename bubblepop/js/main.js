@@ -1,10 +1,11 @@
 /**
  * @file main.js
  * @description Bubble Pop: a body-controlled kids' game. Bubbles float up and
- * players pop them with their hands, feet or head, seen by the phone camera.
+ * players pop them with their head or hands, seen by the phone camera; each
+ * player is a head blob with two open-hand blobs.
  *
  * The body is the main interface: players join by stepping into view (each
- * gets a colour), and menus are chosen by holding a hand over a big button;
+ * gets a colour), and menus are chosen by holding a hand blob over a big button;
  * the buttons can also be tapped or clicked.
  * Flat, playful visuals drawn on one full-screen canvas.
  *
@@ -23,6 +24,7 @@
   var ROUND_MS = 60000;
   var COUNTDOWN_MS = 3000;
   var CAMERA_KEY = "jogostv_bubblepop_camera_v1";
+  var MIRROR_KEY = "jogostv_bubblepop_mirror_v1";
   var INK = "#2B2D42";
   var BG = "#FFF4E0";
   var BUBBLE_COLORS = ["#FF5A5F", "#1FB5FF", "#FFC233", "#7C5CFF", "#2BC48A", "#FF8A3D", "#FF6FB5"];
@@ -52,11 +54,17 @@
   var wakeLock = null;
 
   var savedCamera = null;
-  try { savedCamera = global.localStorage.getItem(CAMERA_KEY); } catch (e) { savedCamera = null; }
+  var savedMirror = null;
+  try {
+    savedCamera = global.localStorage.getItem(CAMERA_KEY);
+    savedMirror = global.localStorage.getItem(MIRROR_KEY);
+  } catch (e) { savedCamera = null; }
+  if (params.get("mirror") === "1" || params.get("mirror") === "0") { savedMirror = params.get("mirror"); }
   var tracker = global.BodyTrack.create({
     canvas: canvas,
     camera: params.get("cam") || savedCamera || "wide",
     maxPlayers: 6,
+    mirror: savedMirror === "1" ? true : (savedMirror === "0" ? false : null),
     bodyScale: parseFloat(params.get("scale")) || BODY_SCALE,
     demo: parseInt(params.get("demo"), 10) || 0,
     onStatus: function (s, msg) {
@@ -70,7 +78,8 @@
     buttons: [
       { id: "exit", icon: "home", color: "#FF5A5F" },
       { id: "play", icon: "play", color: "#2BC48A" },
-      { id: "camera", icon: "camera", color: "#1FB5FF" }
+      { id: "camera", icon: "camera", color: "#1FB5FF" },
+      { id: "mirror", icon: "mirror", color: "#7C5CFF" }
     ],
     onSelect: onMenu,
     onProgress: function (p) { Audio.hoverTick(p); }
@@ -99,6 +108,11 @@
       try { global.localStorage.setItem(CAMERA_KEY, next); } catch (e) { /* storage unavailable */ }
       tracker.setCamera(next);
       updateCameraLabel();
+    } else if (id === "mirror") {
+      tracker.mirror = !tracker.isMirrored();
+      try { global.localStorage.setItem(MIRROR_KEY, tracker.mirror ? "1" : "0"); } catch (e) { /* storage unavailable */ }
+      tracker.players = [];
+      updateCameraLabel();
     } else if (id === "menu") {
       setState("lobby");
     } else if (id === "exit") {
@@ -106,9 +120,10 @@
     }
   }
 
-  /** Shows the current camera on the camera button badge (☺ front, 1× back, 0.5× wide). */
+  /** Shows the camera (☺ front, 1× back, 0.5× wide) and mirror state (✓ / ✕) on the button badges. */
   function updateCameraLabel() {
     lobbyMenu.get("camera").badge = CAMERA_BADGES[tracker.cameraMode] || "";
+    lobbyMenu.get("mirror").badge = tracker.isMirrored() ? "✓" : "✕";
     lobbyMenu.get("camera").icon = tracker.cameraMode === "wide" ? "wide" : "camera";
   }
 
@@ -153,13 +168,15 @@
     layout();
   }
 
-  /** Positions the lobby and results buttons for the current screen size. */
+  /** Positions the lobby (home, play, camera, mirror) and results buttons for the current screen size. */
   function layout() {
     var big = 300 * U, small = 220 * U, mid = H * 0.36, side = 60 * U;
+    var tool = 180 * U, gap = 24 * U;
     lobbyMenu.layout([
       { x: side, y: mid - small / 2, w: small, h: small },
       { x: W / 2 - big / 2, y: mid - big / 2, w: big, h: big },
-      { x: W - side - small, y: mid - small / 2, w: small, h: small }
+      { x: W - side - tool, y: mid - tool - gap / 2, w: tool, h: tool },
+      { x: W - side - tool, y: mid + gap / 2, w: tool, h: tool }
     ]);
     resultsMenu.layout([
       { x: side, y: mid - small / 2, w: small, h: small },
@@ -231,7 +248,9 @@
 
     var limbs = [];
     tracker.players.forEach(function (p) {
-      global.BodyTrack.limbPoints(p).forEach(function (l) { limbs.push({ x: l.x, y: l.y, r: l.r, player: p }); });
+      var h = global.BodyTrack.headPoint(p);
+      if (h) { limbs.push({ x: h.x, y: h.y, r: h.r, player: p }); }
+      global.BodyTrack.handPoints(p).forEach(function (l) { limbs.push({ x: l.x, y: l.y, r: l.r, player: p }); });
     });
 
     for (var i = bubbles.length - 1; i >= 0; i--) {
@@ -489,18 +508,20 @@
     ctx.fillText(str, x, y);
   }
 
-  /** Draws every tracked player as a blob character, with a hello ring on join. */
+  /** Draws every tracked player as a head blob with hand blobs, with a hello ring on join. */
   function drawPlayers() {
     tracker.players.forEach(function (p) {
-      global.BodyTrack.drawBlob(ctx, p, 1);
+      global.BodyTrack.drawHandBlobs(ctx, p, 1);
+      global.BodyTrack.drawHeadBlob(ctx, p, 1);
       var age = lastNow - p.joinedAt;
-      if (age < 1200 && p.centre) {
+      var hp = global.BodyTrack.headPoint(p);
+      if (age < 1200 && hp) {
         ctx.save();
         ctx.globalAlpha = 1 - age / 1200;
         ctx.strokeStyle = p.color;
         ctx.lineWidth = 10 * U;
         ctx.beginPath();
-        ctx.arc(p.centre.x, p.centre.y, p.size * (1 + age / 400), 0, Math.PI * 2);
+        ctx.arc(hp.x, hp.y, hp.r * (1 + age / 400), 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -661,37 +682,29 @@
   }
 
   /**
-   * Draws the "how to play" pictogram: a blob hand reaching a bubble that
-   * bursts, and a blob foot doing the same.
+   * Draws the "how to play" pictogram: a head blob bumping a bubble that
+   * bursts (hands pop bubbles too).
    *
    * @param {number} x Centre x [px].
    * @param {number} y Centre y [px].
    */
   function drawHowTo(x, y) {
-    var pairs = [[-160, "#1FB5FF", 1], [160, "#FF6FB5", 0.75]];
-    for (var i = 0; i < pairs.length; i++) {
-      var px = x + pairs[i][0] * U;
-      ctx.fillStyle = "#FFC233";
+    drawMiniBlob(x - 60 * U, y + 10 * U, 60 * U, "#FF5A5F", true);
+    ctx.fillStyle = "#1FB5FF";
+    ctx.lineWidth = 6 * U;
+    ctx.strokeStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.arc(x + 60 * U, y - 40 * U, 40 * U, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "#FFC233";
+    ctx.lineCap = "round";
+    for (var k = 0; k < 3; k++) {
+      var a = -Math.PI / 2 + (k - 1) * 0.6 + 0.4;
       ctx.beginPath();
-      ctx.ellipse(px - 55 * U, y + 10 * U, 34 * U, 34 * U * pairs[i][2], 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.lineWidth = 6 * U;
-      ctx.strokeStyle = "#FFFFFF";
+      ctx.moveTo(x + 60 * U + Math.cos(a) * 55 * U, y - 40 * U + Math.sin(a) * 55 * U);
+      ctx.lineTo(x + 60 * U + Math.cos(a) * 80 * U, y - 40 * U + Math.sin(a) * 80 * U);
       ctx.stroke();
-      ctx.fillStyle = pairs[i][1];
-      ctx.beginPath();
-      ctx.arc(px + 35 * U, y - 15 * U, 40 * U, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = "#FFC233";
-      ctx.lineCap = "round";
-      for (var k = 0; k < 3; k++) {
-        var a = -Math.PI / 2 + (k - 1) * 0.6;
-        ctx.beginPath();
-        ctx.moveTo(px + 35 * U + Math.cos(a) * 55 * U, y - 15 * U + Math.sin(a) * 55 * U);
-        ctx.lineTo(px + 35 * U + Math.cos(a) * 80 * U, y - 15 * U + Math.sin(a) * 80 * U);
-        ctx.stroke();
-      }
     }
   }
 

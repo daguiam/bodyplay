@@ -13,7 +13,7 @@
  * - `HoverButtons.create(options)`: a button set with `layout`, `update`,
  *   `draw`, `tap`, `reset` and `get`.
  * - `HoverButtons.drawIcon(ctx, name, x, y, size, color)`: flat icons
- *   ("play", "camera", "home", "again", "wide").
+ *   ("play", "camera", "home", "again", "wide", "mirror").
  */
 (function (global) {
   "use strict";
@@ -45,7 +45,7 @@
    * Draws a flat icon centred at (x, y).
    *
    * @param {CanvasRenderingContext2D} ctx Context.
-   * @param {string} name "play", "camera", "wide", "home" or "again".
+   * @param {string} name "play", "camera", "wide", "home", "again" or "mirror".
    * @param {number} x Centre x [px].
    * @param {number} y Centre y [px].
    * @param {number} s Icon size [px].
@@ -84,6 +84,19 @@
       ctx.lineTo(x - s * 0.45, y - s * 0.02);
       ctx.closePath();
       ctx.fill();
+    } else if (name === "mirror") {
+      ctx.moveTo(x - s * 0.08, y - s * 0.36);
+      ctx.lineTo(x - s * 0.08, y + s * 0.36);
+      ctx.lineTo(x - s * 0.48, y + s * 0.36);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(x + s * 0.08, y - s * 0.36);
+      ctx.lineTo(x + s * 0.08, y + s * 0.36);
+      ctx.lineTo(x + s * 0.48, y + s * 0.36);
+      ctx.closePath();
+      ctx.lineWidth = s * 0.08;
+      ctx.stroke();
     } else if (name === "again") {
       ctx.arc(x, y, s * 0.32, -Math.PI * 0.35, Math.PI * 1.45);
       ctx.stroke();
