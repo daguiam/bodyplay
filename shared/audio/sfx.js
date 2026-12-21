@@ -1,12 +1,14 @@
 /**
- * @fileoverview Procedural Web Audio sound effects and light music for Bubble Pop.
+ * @fileoverview Procedural Web Audio sound effects and light music shared by
+ * the BodyPlay games.
  *
  * Synthesizes every sound with oscillators and filtered noise, with no audio
  * files. Every call is a silent no-op while the context is missing or not
  * running. Compatible with `AudioContext` / `webkitAudioContext`.
  *
  * Main components:
- * - `BubblePop.Audio.unlock` / `isRunning`: lazy context creation and resume.
+ * - `BodyPlayAudio.unlock` / `isRunning`: lazy context creation and resume
+ *   (also exposed as `BubblePop.Audio`).
  * - `pop`, `join`, `hoverTick`, `select`, `countdown`, `fanfare`: one-shot SFX.
  * - `startMusic` / `stopMusic`: lookahead-scheduled pentatonic marimba loop.
  * - `setMuted` / `isMuted`: master mute.
@@ -307,7 +309,7 @@
     return muted;
   }
 
-  BubblePop.Audio = {
+  BubblePop.Audio = global.BodyPlayAudio = {
     unlock: unlock, isRunning: isRunning, pop: pop, join: join,
     hoverTick: hoverTick, select: select, countdown: countdown,
     fanfare: fanfare, startMusic: startMusic, stopMusic: stopMusic,
