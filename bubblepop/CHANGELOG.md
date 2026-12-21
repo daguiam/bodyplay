@@ -2,6 +2,11 @@
 
 All notable changes to **Bubble Pop** are documented here.
 
+## [0.5.0] - 2026-12-21
+- Falling objects (apple, candy, strawberry, cherries, donut, golden star worth 3) replace the rising bubbles; catch them with head or hands, they splat on the floor otherwise.
+- Bouncy balloons jump around on their own, never pop and give 2 points when kicked by a head or hand.
+- Lobby button (eye icon, ✓ / ✕ badge) hides the camera image behind the game; saved between sessions (`?bg=0|1`).
+
 ## [0.4.0] - 2026-12-21
 - Smooth tracking: One Euro filter on every landmark per detection plus per-frame easing, so blobs glide at the display rate instead of jittering.
 - Hands are small round blobs again (smaller than the head blob).

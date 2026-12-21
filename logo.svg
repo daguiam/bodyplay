@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="BodyPlay Logo">
+  <rect width="640" height="360" fill="#FFF4E0"/>
+  <circle cx="580" cy="60" r="110" fill="#7C5CFF" opacity="0.15"/>
+  <circle cx="60" cy="330" r="120" fill="#FFC233" opacity="0.22"/>
+  <g stroke="#FFFFFF" stroke-width="5">
+    <circle cx="560" cy="120" r="30" fill="#1FB5FF"/>
+    <circle cx="90" cy="110" r="22" fill="#FF6FB5"/>
+    <circle cx="610" cy="230" r="16" fill="#2BC48A"/>
+  </g>
+  <g fill="#FFC233" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round">
+    <path d="M320 70 l7 15 17 2 -13 11 4 17 -15 -9 -15 9 4 -17 -13 -11 17 -2z"/>
+    <path d="M470 84 l5 11 12 1 -9 8 3 12 -11 -6 -11 6 3 -12 -9 -8 12 -1z"/>
+  </g>
+  <g stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g stroke="#FF5A5F"><path d="M130 190 L100 150"/><path d="M170 190 L205 150"/></g>
+    <g stroke="#1FB5FF"><path d="M320 180 L285 145"/><path d="M360 180 L398 138"/></g>
+    <g stroke="#2BC48A"><path d="M495 190 L468 158"/><path d="M535 190 L565 150"/></g>
+  </g>
+  <g stroke="#FFFFFF" stroke-width="4">
+    <circle cx="96" cy="146" r="11" fill="#FF5A5F"/><circle cx="208" cy="146" r="11" fill="#FF5A5F"/>
+    <circle cx="281" cy="141" r="11" fill="#1FB5FF"/><circle cx="402" cy="134" r="11" fill="#1FB5FF"/>
+    <circle cx="464" cy="154" r="11" fill="#2BC48A"/><circle cx="569" cy="146" r="11" fill="#2BC48A"/>
+  </g>
+  <circle cx="150" cy="170" r="34" fill="#FF5A5F"/>
+  <circle cx="340" cy="162" r="34" fill="#1FB5FF"/>
+  <circle cx="515" cy="172" r="34" fill="#2BC48A"/>
+  <g fill="#FFFFFF">
+    <circle cx="139" cy="165" r="6"/><circle cx="161" cy="165" r="6"/>
+    <circle cx="329" cy="157" r="6"/><circle cx="351" cy="157" r="6"/>
+    <circle cx="504" cy="167" r="6"/><circle cx="526" cy="167" r="6"/>
+  </g>
+  <g fill="#2B2D42">
+    <circle cx="140" cy="166" r="2.8"/><circle cx="162" cy="166" r="2.8"/>
+    <circle cx="330" cy="158" r="2.8"/><circle cx="352" cy="158" r="2.8"/>
+    <circle cx="505" cy="168" r="2.8"/><circle cx="527" cy="168" r="2.8"/>
+  </g>
+  <g stroke="#2B2D42" stroke-width="4" stroke-linecap="round" fill="none">
+    <path d="M140 180 Q150 190 160 180"/><path d="M330 172 Q340 182 350 172"/><path d="M505 182 Q515 192 525 182"/>
+  </g>
+  <text x="320" y="268" text-anchor="middle" font-family="'Nunito', 'Arial Rounded MT Bold', 'Helvetica Neue', Arial, sans-serif" font-size="86" font-weight="900" fill="#FF5A5F" stroke="#FFFFFF" stroke-width="12" paint-order="stroke" letter-spacing="1">BodyPlay</text>
+</svg>

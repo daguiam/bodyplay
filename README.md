@@ -15,7 +15,14 @@ shared/
 ├── body/bodytrack.js       # Camera (front/back/ultra-wide) + 1–6 person pose tracking, player colours, blob avatars
 ├── body/hoverbuttons.js    # Hand-dwell menu buttons and flat icons
 └── vendor/mediapipe-1.5.0/ # @mediapipe/tasks-vision 1.5.0 bundle + wasm, pose_landmarker_full and _lite models (Apache-2.0)
-bubblepop/                  # Bubble Pop game (index.html, style.css, js/, logo.svg, CHANGELOG.md)
+shared/audio/sfx.js         # Procedural Web Audio SFX and music (BodyPlayAudio)
+index.html, picker.js       # Body-controlled game picker (hand dwell or tap), logo.svg for the Jogos TV card
+bubblepop/                  # Bubble Pop: catch falling fruit and stars, bat bouncy balloons
+freezedance/                # Freeze Dance: dance while the music plays, freeze when it stops
+copyshape/                  # Copy the Shape: match the pose on screen
+walldodge/                  # Wall Dodge: fit head and hands through the holes of an incoming wall
+monsters/                   # Mirror Monsters: monster avatars, catch stars, roar with both hands up
+jumprace/                   # Jump Race: jump in place to move your runner to the flag
 ```
 
 ## Run locally

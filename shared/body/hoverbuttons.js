@@ -13,7 +13,8 @@
  * - `HoverButtons.create(options)`: a button set with `layout`, `update`,
  *   `draw`, `tap`, `reset` and `get`.
  * - `HoverButtons.drawIcon(ctx, name, x, y, size, color)`: flat icons
- *   ("play", "camera", "home", "again", "wide", "mirror").
+ *   ("play", "camera", "home", "again", "wide", "mirror", "eye",
+ *   "eyeoff").
  */
 (function (global) {
   "use strict";
@@ -45,7 +46,8 @@
    * Draws a flat icon centred at (x, y).
    *
    * @param {CanvasRenderingContext2D} ctx Context.
-   * @param {string} name "play", "camera", "wide", "home", "again" or "mirror".
+   * @param {string} name "play", "camera", "wide", "home", "again", "mirror",
+   *   "eye" (open eye) or "eyeoff" (eye crossed out).
    * @param {number} x Centre x [px].
    * @param {number} y Centre y [px].
    * @param {number} s Icon size [px].
@@ -97,6 +99,31 @@
       ctx.closePath();
       ctx.lineWidth = s * 0.08;
       ctx.stroke();
+    } else if (name === "eye" || name === "eyeoff") {
+      ctx.moveTo(x - s * 0.5, y);
+      ctx.quadraticCurveTo(x, y - s * 0.55, x + s * 0.5, y);
+      ctx.quadraticCurveTo(x, y + s * 0.55, x - s * 0.5, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.arc(x, y, s * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, s * 0.09, 0, Math.PI * 2);
+      ctx.fill();
+      if (name === "eyeoff") {
+        ctx.lineWidth = s * 0.2;
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.beginPath();
+        ctx.moveTo(x - s * 0.42, y - s * 0.42);
+        ctx.lineTo(x + s * 0.42, y + s * 0.42);
+        ctx.stroke();
+        ctx.lineWidth = s * 0.1;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      }
     } else if (name === "again") {
       ctx.arc(x, y, s * 0.32, -Math.PI * 0.35, Math.PI * 1.45);
       ctx.stroke();
