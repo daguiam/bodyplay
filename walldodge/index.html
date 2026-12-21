@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Wall Dodge — Jogos TV</title>
+  <link rel="stylesheet" href="style.css?v=0.1.0">
+</head>
+<body>
+  <main id="stage" aria-label="Ecrã do jogo Wall Dodge">
+    <canvas id="game-canvas"></canvas>
+    <a class="back-link" id="hub-back" href="../index.html" title="Voltar aos Jogos TV">←</a>
+    <div class="status-msg" id="status-msg" role="status">A preparar a câmara…</div>
+    <div class="sound-hint hidden" id="sound-hint">Toca no ecrã para ligar o som</div>
+  </main>
+
+  <script defer src="../shared/body/bodytrack.js?v=0.1.0"></script>
+  <script defer src="../shared/body/hoverbuttons.js?v=0.1.0"></script>
+  <script defer src="../shared/audio/sfx.js?v=0.1.0"></script>
+  <script defer src="js/main.js?v=0.1.0"></script>
+</body>
+</html>
