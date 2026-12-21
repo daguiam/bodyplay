@@ -3,8 +3,9 @@
  * @description Bubble Pop: a body-controlled kids' game. Bubbles float up and
  * players pop them with their hands, feet or head, seen by the phone camera.
  *
- * The body is the only interface: players join by stepping into view (each
- * gets a colour), and menus are chosen by holding a hand over a big button.
+ * The body is the main interface: players join by stepping into view (each
+ * gets a colour), and menus are chosen by holding a hand over a big button;
+ * the buttons can also be tapped or clicked.
  * Flat, playful visuals drawn on one full-screen canvas.
  *
  * Main components:
@@ -819,6 +820,19 @@
     navigator.wakeLock.request("screen").then(function (l) { wakeLock = l; }).catch(function () { wakeLock = null; });
   }
 
+  /**
+   * Handles a tap or click: starts audio and presses the menu button under it.
+   *
+   * @param {PointerEvent} e Pointer event.
+   */
+  function onPointer(e) {
+    unlockAudio();
+    var r = canvas.getBoundingClientRect();
+    var x = e.clientX - r.left, y = e.clientY - r.top;
+    if (state === "lobby") { lobbyMenu.tap(x, y); }
+    else if (state === "results") { resultsMenu.tap(x, y); }
+  }
+
   /** Tries to start audio; browsers may need a touch first. */
   function unlockAudio() {
     Audio.unlock();
@@ -828,6 +842,7 @@
   resize();
   updateCameraLabel();
   global.addEventListener("resize", resize);
+  canvas.addEventListener("pointerdown", onPointer);
   global.addEventListener("pointerdown", unlockAudio);
   global.addEventListener("touchend", unlockAudio);
   global.addEventListener("keydown", function (e) {

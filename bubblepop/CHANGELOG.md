@@ -2,6 +2,9 @@
 
 All notable changes to **Bubble Pop** are documented here.
 
+## [0.2.1] - 2026-12-21
+- Menu buttons can also be tapped or clicked (hand-hover still works).
+
 ## [0.2.0] - 2026-12-21
 - Blob characters: each player is a wobbly flat blob with a face and floating blob hands and feet (`BodyTrack.drawBlob`; `drawSkeleton` kept).
 - Up to 6 players (6 colours); bodies drawn at 60 % size (`bodyScale`, `?scale=`) so players move around to reach the whole screen; smaller bubbles spawned spread across the width.

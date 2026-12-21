@@ -7,9 +7,11 @@
  * a canvas. Hands come from `BodyTrack.handPoints`. Shared by every
  * body-controlled game.
  *
+ * Buttons can also be tapped or clicked (`tap`).
+ *
  * Main components:
  * - `HoverButtons.create(options)`: a button set with `layout`, `update`,
- *   `draw` and `reset`.
+ *   `draw`, `tap`, `reset` and `get`.
  * - `HoverButtons.drawIcon(ctx, name, x, y, size, color)`: flat icons
  *   ("play", "camera", "home", "again", "wide").
  */
@@ -215,6 +217,27 @@
       }
     }
 
+    /**
+     * Selects the button under a tap or click, if any.
+     *
+     * @param {number} px Pointer x [canvas CSS px].
+     * @param {number} py Pointer y [canvas CSS px].
+     * @returns {boolean} True when a button was selected.
+     */
+    function tap(px, py) {
+      if (cooldown > 0) { return false; }
+      for (var i = 0; i < buttons.length; i++) {
+        var b = buttons[i];
+        if (!b.hidden && b.w && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
+          b.progress = 0;
+          cooldown = 400;
+          options.onSelect(b.id);
+          return true;
+        }
+      }
+      return false;
+    }
+
     /** Clears every button's progress. */
     function reset() {
       buttons.forEach(function (b) { b.progress = 0; b.hot = false; });
@@ -231,7 +254,7 @@
       return buttons.filter(function (b) { return b.id === id; })[0];
     }
 
-    return { buttons: buttons, layout: layout, update: update, draw: draw, reset: reset, get: get };
+    return { buttons: buttons, layout: layout, update: update, draw: draw, tap: tap, reset: reset, get: get };
   }
 
   global.HoverButtons = { create: create, drawIcon: drawIcon, roundRect: roundRect };
